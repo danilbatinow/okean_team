@@ -90,7 +90,7 @@ nav.tabs .ico{font-size:20px;line-height:1}
 const app=document.getElementById('app');
 const q=id=>document.getElementById(id);
 const ROLES=['Бариста','Старший смены','Пекарь','Кондитер','Администратор','Сотрудник'];
-let db=null,ME=null,profiles={},channels={},curCid='general',curView='chat',chatRef=null,profRef=null,chanRef=null,hb=null,tick=null;
+let db=null,ME=null,TEAM=null,profiles={},channels={},curCid='general',curView='chat',chatRef=null,profRef=null,chanRef=null,hb=null,tick=null;
 let msgs={},lastDay='';
 
 function h(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
@@ -109,6 +109,69 @@ function parseCfg(s){
 try{return JSON.parse(extractJson(s))}catch(e){}
 const o=extractJson(s).replace(/([{,]\s*)([A-Za-z_$][\w$]*)\s*:/g,'$1"$2":').replace(/'/g,'"');
 return JSON.parse(o);}
+
+// ==== Push (Web Push без внешнего сервера) ====
+const VPUB='BLg7sFgtfi7_D630LbMZeEsHC3zPdesCb_wwcID87UhZPWOy7egKpggIOU1NK_parpKrlIoD3a5DFdqS41eHbh4';
+const VX='uDuwWC1-Lv8PrfQtsxl4SwcLfM916wJv_DBwgPztSFk',VY='PWOy7egKpggIOU1NK_parpKrlIoD3a5DFdqS41eHbh4',VD='amqaRhebqbXuYLWLnI0fgzE1zCqi4swmJqjeZhReVLs';
+function b64u(s){s=s.replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';const b=atob(s);return Uint8Array.from(b,c=>c.charCodeAt(0))}
+function b64uEnc(buf){return btoa(String.fromCharCode.apply(null,new Uint8Array(buf))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
+function subHash(s){let x=7;for(const c of s)x=(x*33+c.charCodeAt(0))>>>0;return 'k'+x.toString(36)}
+async function enablePush(){
+  try{
+    if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window))return false;
+    let perm=Notification.permission;
+    if(perm==='denied')return false;
+    if(perm==='default'){perm=await Notification.requestPermission();if(perm!=='granted')return false;}
+    const reg=await navigator.serviceWorker.ready;
+    let sub=await reg.pushManager.getSubscription();
+    if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(VPUB)});
+    db.ref('push_subs/'+ME.id+'/'+subHash(sub.endpoint)).set(sub.endpoint).catch(()=>{});
+    return true;
+  }catch(e){return false;}
+}
+async function initPush(){
+  const btn=q('bellbtn');if(!btn)return;
+  if(!('PushManager' in window)||!('Notification' in window)||Notification.permission==='denied')return;
+  if(Notification.permission==='granted'){btn.style.display='none';enablePush();return;}
+  btn.style.display='inline-block';
+  btn.onclick=async()=>{const ok=await enablePush();if(ok){btn.style.display='none';toast('Уведомления включены');}else toast('Не удалось включить уведомления');};
+}
+function updPushLast(cid,msg){
+  try{
+    const cname=(channels[cid]||{}).name||'Чат';
+    db.ref('push_last/'+cid).set({name:msg.name,text:msg.text,cid:cid,cname:cname,ts:Date.now()}).catch(()=>{});
+  }catch(e){}
+}
+async function vapidJwt(aud){
+  const now=Math.floor(Date.now()/1000);
+  const head=b64uEnc(new TextEncoder().encode('{"typ":"JWT","alg":"ES256"}'));
+  const pl=b64uEnc(new TextEncoder().encode(JSON.stringify({aud:aud,exp:now+43200,sub:'mailto:okean-team@list.ru'})));
+  const data=new TextEncoder().encode(head+'.'+pl);
+  const key=await crypto.subtle.importKey('jwk',{kty:'EC',crv:'P-256',x:VX,y:VY,d:VD,ext:true},{name:'ECDSA',namedCurve:'P-256'},false,['sign']);
+  const sig=await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},key,data);
+  return head+'.'+pl+'.'+b64uEnc(sig);
+}
+async function firePush(cid,msg){
+  try{
+    const s=await db.ref('push_subs').get();
+    const all=s.val()||{};
+    const byOrigin={};
+    for(const uid in all){
+      if(ME.id&&uid===ME.id)continue;
+      for(const k in all[uid]){
+        const ep=all[uid][k];
+        if(!ep)continue;
+        try{const o=new URL(ep).origin;(byOrigin[o]=byOrigin[o]||[]).push(ep);}catch(e){}
+      }
+    }
+    const jobs=[];
+    for(const o in byOrigin){
+      let jwt;try{jwt=await vapidJwt(o);}catch(e){continue;}
+      for(const ep of byOrigin[o])jobs.push(fetch(ep,{method:'POST',headers:{TTL:'86400',Authorization:'vapid t='+jwt+', k='+VPUB}}).catch(()=>{}));
+    }
+    await Promise.all(jobs);
+  }catch(e){}
+}
 
 async function boot(){
   const raw=localStorage.getItem('gk_cfg');
@@ -245,6 +308,7 @@ function enter(){
   tick=setInterval(updHeader,30000);
   renderShell();
   showView('chat');
+  initPush();
 }
 
 function updHeader(){
@@ -257,7 +321,7 @@ function updHeader(){
 function renderShell(){
   app.innerHTML=`<div class="screen">
     <header class="top"><span class="logo">☕ Океан</span><span class="online" id="online"></span>
-      <span class="me" id="mebtn"><span class="avatar" style="background:${color(ME.name)}">${h(av(ME.name))}</span><span class="nm">${h(String(ME.name).split(' ')[0])}</span></span></header>
+      <span class="iconbtn" id="bellbtn" style="display:none;cursor:pointer">🔔</span><span class="me" id="mebtn"><span class="avatar" style="background:${color(ME.name)}">${h(av(ME.name))}</span><span class="nm">${h(String(ME.name).split(' ')[0])}</span></span></header>
     <main id="main"></main>
     <nav class="tabs">
       <button data-v="chat" class="act"><span class="ico">💬</span>Чат</button>
@@ -334,7 +398,9 @@ function send(){
   const i=q('txt');if(!i)return;
   const t=(i.value||'').trim();if(!t)return;
   i.value='';
-  db.ref('chat/'+curCid).push().set({uid:ME.id,name:ME.name,text:t.slice(0,2000),ts:firebase.database.ServerValue.TIMESTAMP})
+  const msg={uid:ME.id,name:ME.name,text:t.slice(0,2000),ts:firebase.database.ServerValue.TIMESTAMP};
+  db.ref('chat/'+curCid).push().set(msg)
+    .then(()=>{updPushLast(curCid,msg);firePush(curCid,msg);})
     .catch(e=>{toast('Не отправилось: '+e.message);i.value=t;});
 }
 
