@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d1b21">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Океан">
+<title>Кофейня Океан</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+:root{--bg:#0d1b21;--panel:#14242c;--panel2:#1b303a;--line:#23404d;--text:#e8f1f4;--muted:#8fa8b2;--accent:#2fb6a3;--accent2:#1d5f56;--danger:#e0655f}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--text);font:16px/1.45 -apple-system,'Segoe UI',Roboto,Arial,sans-serif}
+#app{height:100dvh;max-width:760px;margin:0 auto;display:flex;flex-direction:column;background:var(--bg)}
+.screen{flex:1;display:flex;flex-direction:column;min-height:0}
+.center{flex:1;display:flex;flex-direction:column;justify-content:center;padding:24px;gap:12px;overflow-y:auto}
+h1{font-size:24px;margin:0 0 4px}
+.sub{color:var(--muted);font-size:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px}
+.card ol{margin:6px 0 0 18px;padding:0;font-size:14px;color:var(--muted)}
+.card ol li{margin-bottom:6px}
+.card code{background:var(--panel2);border-radius:6px;padding:2px 6px;font-size:12px;word-break:break-all}
+input,textarea,select{width:100%;background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:12px;padding:12px 14px;font-size:16px;outline:none;font-family:inherit}
+input:focus,textarea:focus{border-color:var(--accent)}
+label{font-size:13px;color:var(--muted);display:block;margin:10px 0 6px}
+.btn{background:var(--accent);color:#06231e;border:0;border-radius:12px;padding:13px;font-size:16px;font-weight:600;width:100%;cursor:pointer;margin-top:12px}
+.btn.sec{background:var(--panel2);color:var(--text);border:1px solid var(--line)}
+.btn.danger{background:var(--danger);color:#fff}
+.err{color:#ff9b95;font-size:14px;min-height:18px;margin-top:6px}
+header.top{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line);flex:0 0 auto}
+header.top .logo{font-weight:700;font-size:17px}
+header.top .online{margin-left:auto;font-size:13px;color:var(--muted)}
+.me{display:flex;align-items:center;gap:8px;cursor:pointer}
+.me .nm{font-size:14px}
+.avatar{width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;color:#06231e;flex:0 0 auto;font-size:14px}
+main{flex:1;min-height:0;display:flex;flex-direction:column}
+nav.tabs{display:flex;border-top:1px solid var(--line);background:var(--panel);padding-bottom:env(safe-area-inset-bottom);flex:0 0 auto}
+nav.tabs button{flex:1;background:none;border:0;color:var(--muted);padding:9px 0 7px;font-size:12px;cursor:pointer;display:flex;flex-direction:column;gap:3px;align-items:center}
+nav.tabs button.act{color:var(--accent)}
+nav.tabs .ico{font-size:20px;line-height:1}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:10px 12px;border-bottom:1px solid var(--line);flex:0 0 auto;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{background:var(--panel2);border:1px solid var(--line);border-radius:20px;padding:7px 14px;font-size:14px;color:var(--muted);white-space:nowrap;cursor:pointer;flex:0 0 auto}
+.chip.act{background:var(--accent);color:#06231e;border-color:var(--accent);font-weight:600}
+.chip .del{opacity:.75}
+#msgs{flex:1;overflow-y:auto;padding:14px 12px 8px;display:flex;flex-direction:column}
+.day{align-self:center;background:var(--panel2);color:var(--muted);font-size:12px;border-radius:10px;padding:3px 10px;margin:10px 0 4px}
+.msg{max-width:80%;padding:8px 12px;border-radius:14px;background:var(--panel2);margin:3px 0;word-break:break-word}
+.msg.own{align-self:flex-end;background:var(--accent2);color:#eafff3}
+.msg .who{font-size:12px;color:#a9d4de;font-weight:600;margin-bottom:2px}
+.msg.own .who{color:#d2f3ec}
+.msg .tm{font-size:11px;opacity:.6;margin-top:2px;text-align:right}
+.bar{display:flex;gap:8px;padding:10px 12px;border-top:1px solid var(--line);flex:0 0 auto;padding-bottom:calc(10px + env(safe-area-inset-bottom)*0)}
+.bar input{flex:1}
+.bar button{width:48px;border-radius:12px;background:var(--accent);border:0;color:#06231e;font-size:18px;cursor:pointer}
+.list{flex:1;overflow-y:auto;padding:12px}
+.row{display:flex;align-items:center;gap:12px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px}
+.dot{width:9px;height:9px;border-radius:50%;background:#4a5f6b;flex:0 0 auto}
+.dot.on{background:#5ad07a}
+.row .info{flex:1;min-width:0}
+.row .nm{font-weight:600}
+.row .rl{font-size:13px;color:var(--muted)}
+.row .ls{font-size:12px;color:var(--muted)}
+.iconbtn{background:none;border:0;color:var(--muted);font-size:16px;cursor:pointer;padding:4px 6px}
+.plist{display:flex;flex-direction:column;gap:8px}
+.pbtn{display:flex;align-items:center;gap:10px;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:10px 12px;color:var(--text);cursor:pointer;text-align:left;font-size:16px;width:100%;font-family:inherit}
+.pbtn .rl{font-size:12px;color:var(--muted)}
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.65);display:flex;align-items:flex-end;justify-content:center;z-index:50}
+.modal{background:var(--panel);border-radius:18px 18px 0 0;width:100%;max-width:760px;padding:20px 20px calc(20px + env(safe-area-inset-bottom));max-height:85dvh;overflow-y:auto}
+@media(min-width:600px){.overlay{align-items:center}.modal{border-radius:18px;width:480px}}
+.toast{position:fixed;left:50%;bottom:95px;transform:translateX(-50%);background:var(--panel2);border:1px solid var(--line);color:var(--text);padding:10px 16px;border-radius:12px;font-size:14px;z-index:60;opacity:0;transition:opacity .25s;pointer-events:none;max-width:90%}
+.toast.show{opacity:1}
+.soon{padding:40px 24px;text-align:center;color:var(--muted);flex:1;display:flex;flex-direction:column;justify-content:center;gap:8px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div class="toast" id="toast"></div>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+<script>
+"use strict";
+const app=document.getElementById('app');
+const q=id=>document.getElementById(id);
+const ROLES=['Бариста','Старший смены','Пекарь','Кондитер','Администратор','Сотрудник'];
+let db=null,ME=null,profiles={},channels={},curCid='general',curView='chat',chatRef=null,profRef=null,chanRef=null,hb=null,tick=null;
+let msgs={},lastDay='';
+
+function h(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function sha(t){return crypto.subtle.digest('SHA-256',new TextEncoder().encode(t)).then(b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join(''))}
+function color(n){let x=7;for(const c of String(n))x=(x*31+c.charCodeAt(0))>>>0;return 'hsl('+(x%360)+',45%,62%)'}
+function av(n){const p=String(n||'').trim().split(/\s+/);return (((p[0]||'')[0]||'?')+'').toUpperCase()+(((p[1]||'')[0]||'')+'').toUpperCase()}
+function newId(){return 'p'+Date.now().toString(36)+Math.random().toString(36).slice(2,7)}
+function toast(m){const t=q('toast');t.textContent=m;t.classList.add('show');clearTimeout(t._x);t._x=setTimeout(()=>t.classList.remove('show'),2600)}
+function extractJson(s){const a=s.indexOf('{'),b=s.lastIndexOf('}');if(a<0||b<0)throw new Error('Не вижу конфигурацию');return s.slice(a,b+1)}
+function isAdm(){return !!ME&&ME.role==='Администратор'}
+function rel(ts){const d=Date.now()-ts;if(d<60000)return 'только что';if(d<3600000)return Math.floor(d/60000)+' мин назад';if(d<86400000)return Math.floor(d/3600000)+' ч назад';return Math.floor(d/86400000)+' дн назад'}
+
+const EMBED_CFG = {apiKey:"AIzaSyC-SWBq7njDFRsfqSPZvuqKx69aFCizp68",authDomain:"garden-okean.firebaseapp.com",databaseURL:"https://garden-okean-default-rtdb.firebaseio.com",projectId:"garden-okean",storageBucket:"garden-okean.firebasestorage.app",messagingSenderId:"431821204394",appId:"1:431821204394:web:75ef4b17f7330f3b0d59d3"};
+
+function parseCfg(s){
+try{return JSON.parse(extractJson(s))}catch(e){}
+const o=extractJson(s).replace(/([{,]\s*)([A-Za-z_$][\w$]*)\s*:/g,'$1"$2":').replace(/'/g,'"');
+return JSON.parse(o);}
+
+async function boot(){
+  const raw=localStorage.getItem('gk_cfg');
+  let cfg;
+  try{cfg=raw?parseCfg(raw):EMBED_CFG;}catch(e){renderSetup('Ошибка: не удалось разобрать конфигурацию');return;}
+  try{
+    firebase.initializeApp(cfg);
+    db=firebase.database();
+    try{await firebase.auth().signInAnonymously();}catch(e){}
+    const snap=await db.ref('team/meta').get();
+    if(!snap.exists()){renderCreateTeam();return;}
+    TEAM=snap.val();
+    const uid=localStorage.getItem('gk_uid');
+    if(uid){
+      try{
+        const p=await db.ref('profiles/'+uid).get();
+        if(p.exists()){ME=Object.assign({id:uid},p.val());enter();return;}
+      }catch(e){}
+      localStorage.removeItem('gk_uid');
+    }
+    renderLogin();
+  }catch(e){renderSetup('Ошибка подключения: '+e.message);}
+}
+
+function renderSetup(err){
+  const raw=localStorage.getItem('gk_cfg')||'';
+  app.innerHTML=`<div class="screen"><div class="center">
+  <h1>☕ Кофейня Океан</h1>
+  <div class="sub">First run — connect Firebase (once)</div>
+  <div class="card"><ol>
+  <li>Open <b>console.firebase.google.com</b> → open your project (e.g. garden-okean) or create a new one.</li>
+  <li>Gear icon ⚙️ → <b>Project settings</b> → <b>General</b> tab → <b>Your apps</b> → web icon <code>&lt;/&gt;</code> → <b>Register app</b> → <b>Next</b> → <b>Continue to console</b>.</li>
+  <li><b>Build → Realtime Database → Create Database</b> (region: Europe) → <b>Start in test mode</b> → <b>Enable</b>.</li>
+  <li><b>Build → Authentication → Get started</b> → <b>Sign-in method</b> tab → <b>Anonymous</b> → <b>Enable</b> → <b>Save</b>.</li>
+  <li>Realtime Database → <b>Rules</b> tab → replace all with:<br><code>{"rules":{".read":"auth != null",".write":"auth != null"}}</code> → <b>Publish</b>.</li>
+  <li>Copy the whole <code>firebaseConfig</code> object and paste it below ↓</li>
+  </ol></div>
+  <label>Конфигурация firebaseConfig</label>
+  <textarea id="cfg" rows="8" spellcheck="false" placeholder="const firebaseConfig = {&#10;  apiKey: &quot;...&quot;,&#10;  authDomain: &quot;...&quot;,&#10;  databaseURL: &quot;https://...&quot;,&#10;  projectId: &quot;...&quot;,&#10;  storageBucket: &quot;...&quot;,&#10;  messagingSenderId: &quot;...&quot;,&#10;  appId: &quot;...&quot;&#10;};">${h(raw)}</textarea>
+  <div class="err">${h(err||'')}</div>
+  <button class="btn" id="b1">Сохранить конфигурацию</button>
+  ${raw?'<button class="btn sec" id="b0">Сбросить настройки и начать заново</button>':''}
+  </div></div>`;
+  q('b1').onclick=()=>{
+    const v=q('cfg').value.trim();
+    try{parseCfg(v);}catch(e){q('b1').nextElementSibling&&0;const e2=q('cfg').parentElement.querySelector('.err');e2.textContent='Это не похоже на конфигурацию Firebase: нужны фигурные скобки { }';return;}
+    localStorage.setItem('gk_cfg',v);location.reload();
+  };
+  const rst=q('b0');if(rst)rst.onclick=()=>{localStorage.removeItem('gk_cfg');localStorage.removeItem('gk_uid');location.reload();};
+}
+
+function renderCreateTeam(){
+  app.innerHTML=`<div class="screen"><div class="center">
+  <h1>Создание команды</h1>
+  <div class="sub">База пуста — вы первый участник и администратор.</div>
+  <div class="card">
+  <label>Код команды (раздадите сотрудникам)</label><input id="tc" placeholder="например: ocean2026" maxlength="32" autocomplete="off">
+  <label>Ваше имя</label><input id="nm" placeholder="Имя Фамилия" maxlength="40">
+  <label>Ваш PIN (4–6 цифр)</label><input id="pn" type="password" inputmode="numeric" maxlength="6">
+  <div class="err" id="e"></div>
+  <button class="btn" id="b">Создать команду</button>
+  </div></div></div>`;
+  q('b').onclick=async()=>{
+    const tc=q('tc').value.trim(),nm=q('nm').value.trim(),pn=q('pn').value;
+    if(tc.length<4||nm.length<2||!/^\d{4,6}$/.test(pn)){q('e').textContent='Код от 4 символов, имя и PIN 4–6 цифр';return;}
+    try{
+      const chk=await db.ref('team/meta').get();
+      if(chk.exists()){renderLogin();return;}
+      const id=newId();
+      await db.ref('team/meta').set({codeHash:await sha(tc),name:'Кофейня Океан',created:firebase.database.ServerValue.TIMESTAMP});
+      await db.ref('channels/general').set({name:'Общий',ts:firebase.database.ServerValue.TIMESTAMP,createdBy:id});
+      await db.ref('profiles/'+id).set({name:nm,role:'Администратор',pinHash:await sha(pn),created:firebase.database.ServerValue.TIMESTAMP,lastSeen:Date.now()});
+      localStorage.setItem('gk_uid',id);
+      ME={id,name:nm,role:'Администратор'};
+      enter();
+    }catch(e){q('e').textContent='Ошибка: '+e.message;}
+  };
+}
+
+function renderLogin(){
+  app.innerHTML=`<div class="screen"><div class="center">
+  <h1>☕ Кофейня Океан</h1><div class="sub">Вход для команды</div>
+  <div class="card">
+  <label>Код команды</label><input id="tc" autocomplete="off" maxlength="32">
+  <div class="err" id="e"></div>
+  <button class="btn" id="b">Войти</button>
+  </div><div id="step2"></div></div></div>`;
+  q('b').onclick=async()=>{
+    try{
+      const snap=await db.ref('team/meta').get();
+      const ch=snap.val()&&snap.val().codeHash;
+      if(ch===await sha(q('tc').value.trim())){q('e').textContent='';showProfiles();}
+      else q('e').textContent='Неверный код команды';
+    }catch(err){q('e').textContent='Ошибка: '+err.message;}
+  };
+  q('tc').onkeydown=ev=>{if(ev.key==='Enter')q('b').click()};
+  q('tc').focus();
+}
+
+function showProfiles(){
+  const box=q('step2');
+  box.innerHTML='<label>Выберите себя</label><div id="plist" class="plist"></div><div id="pinstep"></div>';
+  db.ref('profiles').on('value',snap=>{
+    profiles=snap.val()||{};
+    const l=q('plist');if(!l)return;
+    l.innerHTML=Object.entries(profiles).sort((a,b)=>a[1].name.localeCompare(b[1].name,'ru')).map(([id,p])=>
+      `<button class="pbtn" data-id="${id}"><span class="avatar" style="background:${color(p.name)}">${h(av(p.name))}</span><span>${h(p.name)}<br><span class="rl">${h(p.role||'')}</span></span></button>`).join('');
+    l.querySelectorAll('.pbtn').forEach(b=>b.onclick=()=>pinStep(b.dataset.id));
+  });
+}
+
+function pinStep(pid){
+  const box=q('pinstep');const p=profiles[pid]||{};
+  box.innerHTML=`<label>PIN для ${h(p.name||'')}</label><input id="pn2" type="password" inputmode="numeric" maxlength="6"><div class="err" id="e2"></div><button class="btn" id="b2">Войти</button>`;
+  q('b2').onclick=async()=>{
+    const x=await sha(q('pn2').value);
+    if(x===(p.pinHash||'')){localStorage.setItem('gk_uid',pid);ME=Object.assign({id:pid},p);enter();}
+    else q('e2').textContent='Неверный PIN';
+  };
+  q('pn2').onkeydown=ev=>{if(ev.key==='Enter')q('b2').click()};
+  q('pn2').focus();
+}
+
+function enter(){
+  if(hb)clearInterval(hb);
+  if(tick)clearInterval(tick);
+  const beat=()=>{try{db.ref('profiles/'+ME.id+'/lastSeen').set(Date.now())}catch(e){}};
+  beat();hb=setInterval(beat,25000);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)beat()});
+  profRef=db.ref('profiles');
+  profRef.on('value',s=>{profiles=s.val()||{};updHeader();if(curView==='profiles')renderProfilesList();});
+  chanRef=db.ref('channels');
+  chanRef.on('value',s=>{channels=s.val()||{};if(q('chips'))renderChips();if(!channels[curCid])curCid='general';});
+  tick=setInterval(updHeader,30000);
+  renderShell();
+  showView('chat');
+}
+
+function updHeader(){
+  const el=q('online');if(!el)return;
+  const now=Date.now();
+  const n=Object.values(profiles).filter(p=>now-(p.lastSeen||0)<120000).length;
+  el.textContent='🟢 '+n+' в сети';
+}
+
+function renderShell(){
+  app.innerHTML=`<div class="screen">
+    <header class="top"><span class="logo">☕ Океан</span><span class="online" id="online"></span>
+      <span class="me" id="mebtn"><span class="avatar" style="background:${color(ME.name)}">${h(av(ME.name))}</span><span class="nm">${h(String(ME.name).split(' ')[0])}</span></span></header>
+    <main id="main"></main>
+    <nav class="tabs">
+      <button data-v="chat" class="act"><span class="ico">💬</span>Чат</button>
+      <button data-v="profiles"><span class="ico">👥</span>Профили</button>
+      <button data-v="kb"><span class="ico">📚</span>Знания</button>
+      <button data-v="plans"><span class="ico">🗓️</span>Планы</button>
+    </nav></div>`;
+  document.querySelectorAll('nav.tabs button').forEach(b=>b.onclick=()=>showView(b.dataset.v));
+  q('mebtn').onclick=menuMe;
+  updHeader();
+}
+
+function showView(v){
+  curView=v;
+  document.querySelectorAll('nav.tabs button').forEach(b=>b.classList.toggle('act',b.dataset.v===v));
+  if(chatRef){chatRef.off();chatRef=null;}
+  if(v==='chat'){renderChatView();renderChips();bindChat();}
+  else if(v==='profiles'){renderProfilesList();}
+  else if(v==='kb'){q('main').innerHTML='<div class="soon"><div style="font-size:40px">📚</div><b style="color:var(--text)">База знаний</b><div>Здесь появятся инструкции, рецепты и стандарты кофейни.</div><i>Добавим в следующей версии</i></div>';}
+  else{q('main').innerHTML='<div class="soon"><div style="font-size:40px">🗓️</div><b style="color:var(--text)">Планы</b><div>Смены, задачи и напоминания команды.</div><i>Добавим в следующей версии</i></div>';}
+}
+
+function renderChatView(){
+  q('main').innerHTML=`<div class="chips" id="chips"></div><div id="msgs"></div>
+  <div class="bar"><input id="txt" placeholder="Сообщение..." maxlength="2000"><button id="send">➤</button></div>`;
+  q('send').onclick=send;
+  q('txt').onkeydown=ev=>{if(ev.key==='Enter'&&!ev.shiftKey){ev.preventDefault();send()}};
+}
+
+function renderChips(){
+  const el=q('chips');if(!el)return;
+  const cids=Object.keys(channels).sort((a,b)=>a==='general'?-1:b==='general'?1:String(channels[a].name||'').localeCompare(channels[b].name||'','ru'));
+  el.innerHTML=cids.map(cid=>{
+    const c=channels[cid]||{};
+    return `<span class="chip ${cid===curCid?'act':''}" data-c="${cid}">${h(c.name||cid)}${isAdm()&&cid!=='general'?`<span class="del" data-d="${cid}"> ✕</span>`:''}</span>`;
+  }).join('')+(isAdm()?'<span class="chip" id="addch">＋ канал</span>':'');
+  el.querySelectorAll('.chip[data-c]').forEach(c=>c.onclick=ev=>{if(ev.target.classList.contains('del'))return;openChannel(c.dataset.c)});
+  el.querySelectorAll('.del').forEach(d=>d.onclick=ev=>{ev.stopPropagation();delChannel(d.dataset.d)});
+  const ad=q('addch');if(ad)ad.onclick=modalChannel;
+}
+
+function openChannel(cid){
+  if(!q('msgs'))showView('chat');
+  curCid=cid;msgs={};lastDay='';
+  const box=q('msgs');if(!box)return;
+  box.innerHTML='';
+  renderChips();
+  bindChat();
+  const t=q('txt');if(t)t.focus();
+}
+
+function bindChat(){
+  if(chatRef)chatRef.off();
+  const box=q('msgs');if(!box)return;
+  chatRef=db.ref('chat/'+curCid).limitToLast(200);
+  chatRef.on('child_added',s=>{const b=q('msgs');if(!b)return;addMsg(b,s.key,s.val());});
+}
+
+function addMsg(box,key,m){
+  if(msgs[key])return;
+  msgs[key]=m;
+  const d=m.ts?new Date(m.ts):null;
+  if(d){
+    const ds=d.toLocaleDateString('ru-RU',{day:'numeric',month:'long'});
+    if(ds!==lastDay){box.insertAdjacentHTML('beforeend','<div class="day">'+ds+'</div>');lastDay=ds;}
+  }
+  const own=m.uid===ME.id;
+  const tm=d?d.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'}):'';
+  box.insertAdjacentHTML('beforeend',`<div class="msg ${own?'own':''}">${own?'':'<div class="who">'+h(m.name||'?')+'</div>'}${h(m.text).replace(/\n/g,'<br>')}<div class="tm">${tm}</div></div>`);
+  box.scrollTop=box.scrollHeight;
+}
+
+function send(){
+  const i=q('txt');if(!i)return;
+  const t=(i.value||'').trim();if(!t)return;
+  i.value='';
+  db.ref('chat/'+curCid).push().set({uid:ME.id,name:ME.name,text:t.slice(0,2000),ts:firebase.database.ServerValue.TIMESTAMP})
+    .catch(e=>{toast('Не отправилось: '+e.message);i.value=t;});
+}
+
+function renderProfilesList(){
+  const now=Date.now();
+  const items=Object.entries(profiles).sort((a,b)=>a[1].name.localeCompare(b[1].name,'ru'));
+  q('main').innerHTML=`<div class="list">
+   ${isAdm()?'<button class="btn sec" id="addp" style="margin:2px 0 12px">＋ Добавить сотрудника</button>':''}
+   ${items.map(([id,p])=>{
+     const on=now-(p.lastSeen||0)<120000;
+     return `<div class="row"><span class="dot ${on?'on':''}"></span><span class="avatar" style="background:${color(p.name)}">${h(av(p.name))}</span><span class="info"><span class="nm">${h(p.name)}${isAdm()&&id!==ME.id?' <span class="iconbtn delp" data-id="'+id+'">✕</span>':''}</span><br><span class="rl">${h(p.role||'')}</span><br><span class="ls">${on?'в сети':p.lastSeen?'был(а) '+rel(p.lastSeen):''}</span></span></div>`;
+   }).join('')||'<div class="sub">Пока никого</div>'}
+  </div>`;
+  const ap=q('addp');if(ap)ap.onclick=modalAddProfile;
+  document.querySelectorAll('.delp').forEach(b=>b.onclick=()=>delProfile(b.dataset.id,b.getAttribute('data-name')));
+}
+
+function modalAddProfile(){
+  const ov=document.createElement('div');ov.className='overlay';
+  ov.innerHTML=`<div class="modal"><h1 style="font-size:18px">Новый сотрудник</h1>
+   <label>Имя</label><input id="m_nm" maxlength="40">
+   <label>Должность</label><select id="m_rl">${ROLES.map(r=>`<option>${r}</option>`).join('')}</select>
+   <label>PIN (4–6 цифр)</label><input id="m_pn" type="password" inputmode="numeric" maxlength="6">
+   <div class="err" id="m_e"></div>
+   <button class="btn" id="m_ok">Добавить</button><button class="btn sec" id="m_x">Отмена</button></div>`;
+  document.body.appendChild(ov);
+  const g=x=>ov.querySelector(x);
+  g('#m_x').onclick=()=>ov.remove();
+  ov.onclick=e=>{if(e.target===ov)ov.remove()};
+  g('#m_ok').onclick=async()=>{
+    const nm=g('#m_nm').value.trim(),rl=g('#m_rl').value,pn=g('#m_pn').value;
+    if(nm.length<2||!/^\d{4,6}$/.test(pn)){g('#m_e').textContent='Нужны имя и PIN 4–6 цифр';return;}
+    try{
+      await db.ref('profiles/'+newId()).set({name:nm,role:rl,pinHash:await sha(pn),created:firebase.database.ServerValue.TIMESTAMP,lastSeen:0});
+      ov.remove();toast('Добавлен: '+nm);
+    }catch(e){g('#m_e').textContent='Ошибка: '+e.message;}
+  };
+}
+
+function delProfile(id,name){
+  if(!confirm('Удалить профиль '+(name||'')+'?'))return;
+  db.ref('profiles/'+id).remove().then(()=>toast('Удалён')).catch(e=>toast('Ошибка: '+e.message));
+}
+
+function modalChannel(){
+  const ov=document.createElement('div');ov.className='overlay';
+  ov.innerHTML=`<div class="modal"><h1 style="font-size:18px">Новый канал чата</h1>
+   <label>Название канала</label><input id="c_nm" maxlength="30" placeholder="например: Смена Океан">
+   <div class="err" id="c_e"></div>
+   <button class="btn" id="c_ok">Создать</button><button class="btn sec" id="c_x">Отмена</button></div>`;
+  document.body.appendChild(ov);
+  const g=x=>ov.querySelector(x);
+  g('#c_x').onclick=()=>ov.remove();
+  ov.onclick=e=>{if(e.target===ov)ov.remove()};
+  g('#c_ok').onclick=async()=>{
+    const nm=g('#c_nm').value.trim();
+    if(nm.length<2){g('#c_e').textContent='Название от 2 символов';return;}
+    try{
+      await db.ref('channels/'+newId()).set({name:nm,ts:firebase.database.ServerValue.TIMESTAMP,createdBy:ME.id});
+      ov.remove();toast('Канал создан: '+nm);
+    }catch(e){g('#c_e').textContent='Ошибка: '+e.message;}
+  };
+}
+
+function delChannel(cid){
+  const nm=(channels[cid]||{}).name||cid;
+  if(!confirm('Удалить канал «'+nm+'» и все его сообщения?'))return;
+  db.ref('channels/'+cid).remove();
+  db.ref('chat/'+cid).remove().then(()=>{if(curCid===cid)openChannel('general');toast('Канал удалён')});
+}
+
+function menuMe(){
+  const ov=document.createElement('div');ov.className='overlay';
+  ov.innerHTML=`<div class="modal">
+   <div style="display:flex;gap:12px;align-items:center;margin-bottom:6px"><span class="avatar" style="background:${color(ME.name)};width:44px;height:44px;font-size:17px">${h(av(ME.name))}</span><span><b>${h(ME.name)}</b><br><span class="rl" style="color:var(--muted);font-size:13px">${h(ME.role||'')}</span></span></div>
+   <button class="btn danger" id="u_out">Выйти из приложения</button><button class="btn sec" id="u_x">Закрыть</button></div>`;
+  document.body.appendChild(ov);
+  ov.querySelector('#u_x').onclick=()=>ov.remove();
+  ov.onclick=e=>{if(e.target===ov)ov.remove()};
+  ov.querySelector('#u_out').onclick=()=>{
+    ov.remove();
+    localStorage.removeItem('gk_uid');
+    if(profRef){profRef.off();profRef=null;}
+    if(chanRef){chanRef.off();chanRef=null;}
+    if(chatRef){chatRef.off();chatRef=null;}
+    clearInterval(hb);clearInterval(tick);
+    ME=null;profiles={};channels={};
+    renderLogin();
+  };
+}
+
+if('serviceWorker' in navigator){navigator.serviceWorker.register('./sw.js').catch(()=>{})}
+boot();
+</script>
+</body>
+</html>
