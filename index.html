@@ -231,6 +231,46 @@ function openProfileModal(pid){
   };
 }
 
+async function pushDiag(){
+  const ov=document.createElement('div');ov.className='overlay';
+  ov.innerHTML=`<div class="modal"><h1 style="font-size:18px">Диагностика уведомлений</h1>
+    <div id="pd_out" style="color:var(--text);font-size:13px;white-space:pre-wrap;max-height:260px;overflow:auto;margin:8px 0;line-height:1.5">Проверяю…</div>
+    <button class="btn" id="pd_test">Отправить тест себе</button>
+    <button class="btn sec" id="p_x">Закрыть</button></div>`;
+  document.body.appendChild(ov);
+  ov.onclick=e=>{if(e.target===ov)ov.remove()};
+  ov.querySelector('#p_x').onclick=()=>ov.remove();
+  const out=ov.querySelector('#pd_out');
+  let sub=null,reg=null;
+  const lines=[];
+  try{
+    lines.push('Разрешение: '+Notification.permission);
+    reg=await navigator.serviceWorker.getRegistration();
+    lines.push('SW: '+(reg&&reg.active?'активен':'НЕ зарегистрирован'));
+    if(reg&&reg.active)lines.push('SW файл: '+reg.active.scriptURL.split('/').pop());
+    if(reg){sub=await reg.pushManager.getSubscription();}
+    lines.push('Подписка: '+(sub?'есть':'НЕТ — нажмите 🔔 или включите в профиле'));
+    try{
+      const s=await db.ref('push_subs/'+ME.id).get();
+      lines.push('В базе: '+(s.exists()?Object.keys(s.val()).length+' подписок':'пусто — подписка не сохранена'));
+    }catch(e){lines.push('База: ошибка чтения '+e.message);}
+    try{
+      const pl=await db.ref('push_last').get();
+      lines.push('push_last читается: да'+(pl.exists()?' ('+Object.keys(pl.val()).length+' канал.)':' (пока пусто)'));
+    }catch(e){lines.push('push_last читается: НЕТ — обновите правила RTDB (нужен блок push_last: {".read": true})');}
+  }catch(e){lines.push('Ошибка: '+e.message);}
+  out.textContent=lines.join('\n');
+  ov.querySelector('#pd_test').onclick=async()=>{
+    if(!sub){out.textContent+='\n\nНет подписки — сначала включите уведомления.';return;}
+    const o=new URL(sub.endpoint).origin;
+    try{
+      const jwt=await vapidJwt(o);
+      const r=await fetch(sub.endpoint,{method:'POST',headers:{TTL:'60',Authorization:'vapid t='+jwt+', k='+VPUB}});
+      out.textContent+='\nТест отправки: HTTP '+r.status+(r.status===201?' — принято, уведомление появится в течение ~5 секунд':' — проблема: 401/403 = ошибка VAPID-ключей, 404/410 = подписка недействительна (включите уведомления заново)');
+    }catch(e){out.textContent+='\nТест отправки: ошибка сети — '+e.message;}
+  };
+}
+
 // ==== Push (Web Push без внешнего сервера) ====
 const VPUB='BLg7sFgtfi7_D630LbMZeEsHC3zPdesCb_wwcID87UhZPWOy7egKpggIOU1NK_parpKrlIoD3a5DFdqS41eHbh4';
 const VX='uDuwWC1-Lv8PrfQtsxl4SwcLfM916wJv_DBwgPztSFk',VY='PWOy7egKpggIOU1NK_parpKrlIoD3a5DFdqS41eHbh4',VD='amqaRhebqbXuYLWLnI0fgzE1zCqi4swmJqjeZhReVLs';
@@ -264,10 +304,8 @@ async function initPush(){
   btn.onclick=async()=>{const ok=await enablePush();if(ok){btn.style.display='none';toast('Уведомления включены');try{db.ref('profiles/'+ME.id+'/pushOn').set(true).catch(()=>{});}catch(e){}}else toast('Не удалось включить уведомления');};
 }
 function updPushLast(cid,msg){
-  try{
-    const cname=(channels[cid]||{}).name||'Чат';
-    db.ref('push_last/'+cid).set({name:msg.name,text:msg.text,cid:cid,cname:cname,ts:Date.now()}).catch(()=>{});
-  }catch(e){}
+  const cname=(channels[cid]||{}).name||'Чат';
+  return db.ref('push_last/'+cid).set({name:msg.name,text:msg.text,cid:cid,cname:cname,ts:Date.now()}).catch(()=>{});
 }
 async function vapidJwt(aud){
   const now=Math.floor(Date.now()/1000);
@@ -292,12 +330,21 @@ async function firePush(cid,msg){
         try{const o=new URL(ep).origin;(byOrigin[o]=byOrigin[o]||[]).push(ep);}catch(e){}
       }
     }
-    const jobs=[];
+    await updPushLast(cid,msg);
+    const results=[];
     for(const o in byOrigin){
       let jwt;try{jwt=await vapidJwt(o);}catch(e){continue;}
-      for(const ep of byOrigin[o])jobs.push(fetch(ep,{method:'POST',headers:{TTL:'86400',Authorization:'vapid t='+jwt+', k='+VPUB}}).catch(()=>{}));
+      for(const ep of byOrigin[o]){
+        try{
+          const r=await fetch(ep,{method:'POST',headers:{TTL:'86400',Authorization:'vapid t='+jwt+', k='+VPUB}});
+          results.push(r.status);
+        }catch(e){results.push(-1);}
+      }
     }
-    await Promise.all(jobs);
+    if(results.length&&!results.some(x=>x===201)){
+      console.warn('push statuses:',results);
+      toast('Пуш не доставлен, коды: '+results.join(', '));
+    }
   }catch(e){}
 }
 
@@ -606,6 +653,7 @@ function menuMe(){
   ov.innerHTML=`<div class="modal">
    <div style="display:flex;gap:12px;align-items:center;margin-bottom:6px">${avaImg(ME,44)}<span><b>${h(ME.name)}</b><br><span class="rl" style="color:var(--muted);font-size:13px">${h(ME.role||'')}</span></span></div>
    ${isAdm()?`<div id="cc_wrap" style="display:none;margin-top:4px"><input id="cc_code" placeholder="Новый код команды (минимум 4 символа)" autocomplete="off"><div class="err" id="cc_err" style="margin:6px 0 0"></div><button class="btn sec" id="cc_ok" style="margin-top:8px">Сохранить новый код</button></div><button class="btn sec" id="u_code">Сменить код команды</button><button class="btn sec" id="u_reset" style="margin-top:8px;border-color:var(--danger);color:var(--danger)">Пересоздать команду (полный сброс)</button>`:''}<button class="btn sec" id="u_prof">Настройки профиля</button>
+   <button class="btn sec" id="u_diag">Диагностика уведомлений</button>
    <button class="btn danger" id="u_out">Выйти из приложения</button><button class="btn sec" id="u_x">Закрыть</button></div>`;
   document.body.appendChild(ov);
   
@@ -654,6 +702,7 @@ function menuMe(){
   }
 ov.querySelector('#u_x').onclick=()=>ov.remove();
   ov.querySelector('#u_prof').onclick=()=>{ov.remove();openProfileModal(ME.id);};
+  ov.querySelector('#u_diag').onclick=()=>{ov.remove();pushDiag();};
   ov.onclick=e=>{if(e.target===ov)ov.remove()};
   ov.querySelector('#u_out').onclick=()=>{
     ov.remove();
