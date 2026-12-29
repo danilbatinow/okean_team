@@ -39,6 +39,7 @@ header.top .online{margin-left:auto;font-size:13px;color:var(--muted)}
 .me{display:flex;align-items:center;gap:8px;cursor:pointer}
 .me .nm{font-size:14px}
 .avatar{width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;color:#06231e;flex:0 0 auto;font-size:14px}
+img.avatar{object-fit:cover;font-size:0;display:block}
 main{flex:1;min-height:0;display:flex;flex-direction:column}
 nav.tabs{display:flex;border-top:1px solid var(--line);background:var(--panel);padding-bottom:env(safe-area-inset-bottom);flex:0 0 auto}
 nav.tabs button{flex:1;background:none;border:0;color:var(--muted);padding:9px 0 7px;font-size:12px;cursor:pointer;display:flex;flex-direction:column;gap:3px;align-items:center}
@@ -110,6 +111,94 @@ try{return JSON.parse(extractJson(s))}catch(e){}
 const o=extractJson(s).replace(/([{,]\s*)([A-Za-z_$][\w$]*)\s*:/g,'$1"$2":').replace(/'/g,'"');
 return JSON.parse(o);}
 
+// ==== Профиль: фото, редактирование, уведомления ====
+function avaImg(p,size){
+  size=size||34;
+  if(p&&p.photo)return '<img class="avatar" src="'+p.photo+'" style="width:'+size+'px;height:'+size+'px" alt="">';
+  return '<span class="avatar" style="background:'+color(p?p.name:'?')+';width:'+size+'px;height:'+size+'px;font-size:'+Math.max(10,Math.round(size*0.42))+'px">'+h(av(p?p.name:'?'))+'</span>';
+}
+function byears(sel){let out='';for(let y=2040;y>=1940;y--){out+='<option value="'+y+'"'+(sel==y?' selected':'')+'>'+y+'</option>'}return out}
+function resizePhoto(file,cb){
+  const rd=new FileReader();
+  rd.onload=()=>{
+    const img=new Image();
+    img.onload=()=>{
+      const c=document.createElement('canvas');
+      const s=Math.min(img.width,img.height);
+      c.width=256;c.height=256;
+      const ctx=c.getContext('2d');
+      ctx.drawImage(img,(img.width-s)/2,(img.height-s)/2,s,s,0,0,256,256);
+      cb(c.toDataURL('image/jpeg',0.82));
+    };
+    img.src=rd.result;
+  };
+  rd.readAsDataURL(file);
+}
+async function disablePush(){
+  try{const reg=await navigator.serviceWorker.ready;const sub=await reg.pushManager.getSubscription();if(sub)await sub.unsubscribe();}catch(e){}
+  try{await db.ref('push_subs/'+ME.id).remove();}catch(e){}
+}
+function openProfileModal(pid){
+  const p=Object.assign({},profiles[pid]||{});
+  const own=pid===ME.id;
+  const ov=document.createElement('div');ov.className='overlay';
+  const photoHtml=p.photo?'<button class="btn sec" id="p_rm" style="margin-top:8px;padding:8px 12px;font-size:14px">Убрать фото</button>':'';
+  ov.innerHTML=`<div class="modal">
+    <h1 style="font-size:18px">Профиль</h1>
+    <div style="display:flex;align-items:center;gap:14px">
+      <span id="p_av">${avaImg(p,64)}</span>
+      <div>
+        <button class="btn sec" id="p_up" style="margin-top:0;padding:8px 12px;font-size:14px">📷 Загрузить фото</button>
+        ${photoHtml}
+      </div>
+    </div>
+    <input type="file" id="p_file" accept="image/*" style="display:none">
+    <label>Имя</label><input id="p_nm" maxlength="40" value="${h(p.name||'')}">
+    <label>Год рождения</label><select id="p_by"><option value="">— не указан —</option>${byears(p.birth)}</select>
+    <label>Уведомления</label>
+    <button class="btn sec" id="p_push" style="margin-top:0;padding:10px 12px;font-size:14px">${p.pushOn===false?'🔕 Выключены':'🔔 Включены'}</button>
+    <div class="err" id="p_e"></div>
+    <button class="btn" id="p_save">Сохранить</button>
+    <button class="btn sec" id="p_x">Закрыть</button>
+  </div>`;
+  document.body.appendChild(ov);
+  ov.onclick=e=>{if(e.target===ov)ov.remove()};
+  ov.querySelector('#p_x').onclick=()=>ov.remove();
+  const fileIn=ov.querySelector('#p_file');
+  ov.querySelector('#p_up').onclick=()=>fileIn.click();
+  fileIn.onchange=()=>{
+    const f=fileIn.files&&fileIn.files[0];if(!f)return;
+    resizePhoto(f,d=>{p.photo=d;ov.querySelector('#p_av').innerHTML=avaImg(p,64);});
+  };
+  const rm=ov.querySelector('#p_rm');
+  if(rm)rm.onclick=()=>{delete p.photo;ov.querySelector('#p_av').innerHTML=avaImg(p,64);rm.remove();};
+  const pbtn=ov.querySelector('#p_push');
+  pbtn.onclick=async()=>{
+    const nv=!(p.pushOn===false);
+    if(nv&&own){
+      const ok=await enablePush();
+      if(!ok){ov.querySelector('#p_e').textContent='Разрешите уведомления в браузере (или они заблокированы)';return;}
+    }
+    if(!nv&&own)await disablePush();
+    p.pushOn=nv;
+    pbtn.textContent=nv?'🔔 Включены':'🔕 Выключены';
+    ov.querySelector('#p_e').textContent='';
+  };
+  ov.querySelector('#p_save').onclick=async()=>{
+    const nm=ov.querySelector('#p_nm').value.trim();
+    if(nm.length<2){ov.querySelector('#p_e').textContent='Имя минимум 2 символа';return;}
+    const by=ov.querySelector('#p_by').value;
+    const upd={name:nm,birth:by?Number(by):null,photo:p.photo||null,pushOn:p.pushOn===false?false:null};
+    try{
+      await db.ref('profiles/'+pid).update(upd);
+      if(own){ME=Object.assign({},ME,upd);}
+      ov.remove();
+      renderShell();updHeader();showView(curView);
+      toast('Сохранено');
+    }catch(e){ov.querySelector('#p_e').textContent='Ошибка: '+e.message;}
+  };
+}
+
 // ==== Push (Web Push без внешнего сервера) ====
 const VPUB='BLg7sFgtfi7_D630LbMZeEsHC3zPdesCb_wwcID87UhZPWOy7egKpggIOU1NK_parpKrlIoD3a5DFdqS41eHbh4';
 const VX='uDuwWC1-Lv8PrfQtsxl4SwcLfM916wJv_DBwgPztSFk',VY='PWOy7egKpggIOU1NK_parpKrlIoD3a5DFdqS41eHbh4',VD='amqaRhebqbXuYLWLnI0fgzE1zCqi4swmJqjeZhReVLs';
@@ -132,9 +221,15 @@ async function enablePush(){
 async function initPush(){
   const btn=q('bellbtn');if(!btn)return;
   if(!('PushManager' in window)||!('Notification' in window)||Notification.permission==='denied')return;
+  if(ME.pushOn===false){
+    btn.style.display='none';
+    try{const reg=await navigator.serviceWorker.ready;const s=await reg.pushManager.getSubscription();if(s)await s.unsubscribe();}catch(e){}
+    try{db.ref('push_subs/'+ME.id).remove();}catch(e){}
+    return;
+  }
   if(Notification.permission==='granted'){btn.style.display='none';enablePush();return;}
   btn.style.display='inline-block';
-  btn.onclick=async()=>{const ok=await enablePush();if(ok){btn.style.display='none';toast('Уведомления включены');}else toast('Не удалось включить уведомления');};
+  btn.onclick=async()=>{const ok=await enablePush();if(ok){btn.style.display='none';toast('Уведомления включены');try{db.ref('profiles/'+ME.id+'/pushOn').set(true).catch(()=>{});}catch(e){}}else toast('Не удалось включить уведомления');};
 }
 function updPushLast(cid,msg){
   try{
@@ -158,6 +253,7 @@ async function firePush(cid,msg){
     const byOrigin={};
     for(const uid in all){
       if(ME.id&&uid===ME.id)continue;
+      const prf=profiles[uid]||{};if(prf.pushOn===false)continue;
       for(const k in all[uid]){
         const ep=all[uid][k];
         if(!ep)continue;
@@ -321,7 +417,7 @@ function updHeader(){
 function renderShell(){
   app.innerHTML=`<div class="screen">
     <header class="top"><span class="logo">☕ Океан</span><span class="online" id="online"></span>
-      <span class="iconbtn" id="bellbtn" style="display:none;cursor:pointer">🔔</span><span class="me" id="mebtn"><span class="avatar" style="background:${color(ME.name)}">${h(av(ME.name))}</span><span class="nm">${h(String(ME.name).split(' ')[0])}</span></span></header>
+      <span class="iconbtn" id="bellbtn" style="display:none;cursor:pointer">🔔</span><span class="me" id="mebtn">${avaImg(ME)}<span class="nm">${h(String(ME.name).split(' ')[0])}</span></span></header>
     <main id="main"></main>
     <nav class="tabs">
       <button data-v="chat" class="act"><span class="ico">💬</span>Чат</button>
@@ -390,7 +486,7 @@ function addMsg(box,key,m){
   }
   const own=m.uid===ME.id;
   const tm=d?d.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'}):'';
-  box.insertAdjacentHTML('beforeend',`<div class="msg ${own?'own':''}">${own?'':'<div class="who">'+h(m.name||'?')+'</div>'}${h(m.text).replace(/\n/g,'<br>')}<div class="tm">${tm}</div></div>`);
+  box.insertAdjacentHTML('beforeend',`<div class="msg ${own?'own':''}">${own?'':'<div class="who" style="display:flex;align-items:center;gap:6px">'+avaImg(profiles[m.uid]||{name:m.name},20)+'<span>'+h(m.name||'?')+'</span></div>'}${h(m.text).replace(/\n/g,'<br>')}<div class="tm">${tm}</div></div>`);
   box.scrollTop=box.scrollHeight;
 }
 
@@ -411,11 +507,12 @@ function renderProfilesList(){
    ${isAdm()?'<button class="btn sec" id="addp" style="margin:2px 0 12px">＋ Добавить сотрудника</button>':''}
    ${items.map(([id,p])=>{
      const on=now-(p.lastSeen||0)<120000;
-     return `<div class="row"><span class="dot ${on?'on':''}"></span><span class="avatar" style="background:${color(p.name)}">${h(av(p.name))}</span><span class="info"><span class="nm">${h(p.name)}${isAdm()&&id!==ME.id?' <span class="iconbtn delp" data-id="'+id+'">✕</span>':''}</span><br><span class="rl">${h(p.role||'')}</span><br><span class="ls">${on?'в сети':p.lastSeen?'был(а) '+rel(p.lastSeen):''}</span></span></div>`;
+     return `<div class="row" data-id="${id}" style="cursor:pointer"><span class="dot ${on?'on':''}"></span>${avaImg(p)}<span class="info"><span class="nm">${h(p.name)}${isAdm()&&id!==ME.id?' <span class="iconbtn delp" data-id="'+id+'">✕</span>':''}</span><br><span class="rl">${h(p.role||'')}</span><br><span class="ls">${on?'в сети':p.lastSeen?'был(а) '+rel(p.lastSeen):''}</span></span></div>`;
    }).join('')||'<div class="sub">Пока никого</div>'}
   </div>`;
   const ap=q('addp');if(ap)ap.onclick=modalAddProfile;
-  document.querySelectorAll('.delp').forEach(b=>b.onclick=()=>delProfile(b.dataset.id,b.getAttribute('data-name')));
+  document.querySelectorAll('.delp').forEach(b=>b.onclick=e=>{e.stopPropagation();const p=profiles[b.dataset.id]||{};delProfile(b.dataset.id,p.name);});
+  document.querySelectorAll('#main .row[data-id]').forEach(r=>r.onclick=()=>{const id=r.dataset.id;if(id===ME.id||isAdm())openProfileModal(id);});
 }
 
 function modalAddProfile(){
@@ -475,7 +572,7 @@ function delChannel(cid){
 function menuMe(){
   const ov=document.createElement('div');ov.className='overlay';
   ov.innerHTML=`<div class="modal">
-   <div style="display:flex;gap:12px;align-items:center;margin-bottom:6px"><span class="avatar" style="background:${color(ME.name)};width:44px;height:44px;font-size:17px">${h(av(ME.name))}</span><span><b>${h(ME.name)}</b><br><span class="rl" style="color:var(--muted);font-size:13px">${h(ME.role||'')}</span></span></div>
+   <div style="display:flex;gap:12px;align-items:center;margin-bottom:6px">${avaImg(ME,44)}<span><b>${h(ME.name)}</b><br><span class="rl" style="color:var(--muted);font-size:13px">${h(ME.role||'')}</span></span></div>
    ${isAdm()?`<div id="cc_wrap" style="display:none;margin-top:4px"><input id="cc_code" placeholder="Новый код команды (минимум 4 символа)" autocomplete="off"><div class="err" id="cc_err" style="margin:6px 0 0"></div><button class="btn sec" id="cc_ok" style="margin-top:8px">Сохранить новый код</button></div><button class="btn sec" id="u_code">Сменить код команды</button><button class="btn sec" id="u_reset" style="margin-top:8px;border-color:var(--danger);color:var(--danger)">Пересоздать команду (полный сброс)</button>`:''}<button class="btn danger" id="u_out">Выйти из приложения</button><button class="btn sec" id="u_x">Закрыть</button></div>`;
   document.body.appendChild(ov);
   
