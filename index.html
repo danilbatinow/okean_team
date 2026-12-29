@@ -476,7 +476,7 @@ function menuMe(){
   const ov=document.createElement('div');ov.className='overlay';
   ov.innerHTML=`<div class="modal">
    <div style="display:flex;gap:12px;align-items:center;margin-bottom:6px"><span class="avatar" style="background:${color(ME.name)};width:44px;height:44px;font-size:17px">${h(av(ME.name))}</span><span><b>${h(ME.name)}</b><br><span class="rl" style="color:var(--muted);font-size:13px">${h(ME.role||'')}</span></span></div>
-   ${isAdm()?`<div id="cc_wrap" style="display:none;margin-top:4px"><input id="cc_code" placeholder="Новый код команды (минимум 4 символа)" autocomplete="off"><div class="err" id="cc_err" style="margin:6px 0 0"></div><button class="btn sec" id="cc_ok" style="margin-top:8px">Сохранить новый код</button></div><button class="btn sec" id="u_code">Сменить код команды</button>`:''}<button class="btn danger" id="u_out">Выйти из приложения</button><button class="btn sec" id="u_x">Закрыть</button></div>`;
+   ${isAdm()?`<div id="cc_wrap" style="display:none;margin-top:4px"><input id="cc_code" placeholder="Новый код команды (минимум 4 символа)" autocomplete="off"><div class="err" id="cc_err" style="margin:6px 0 0"></div><button class="btn sec" id="cc_ok" style="margin-top:8px">Сохранить новый код</button></div><button class="btn sec" id="u_code">Сменить код команды</button><button class="btn sec" id="u_reset" style="margin-top:8px;border-color:var(--danger);color:var(--danger)">Пересоздать команду (полный сброс)</button>`:''}<button class="btn danger" id="u_out">Выйти из приложения</button><button class="btn sec" id="u_x">Закрыть</button></div>`;
   document.body.appendChild(ov);
   
   const ucode=ov.querySelector('#u_code');
@@ -496,6 +496,31 @@ function menuMe(){
     };
     w.querySelector('#cc_ok').onclick=doChange;
     w.querySelector('#cc_code').addEventListener('keydown',e=>{if(e.key==='Enter')doChange();});
+  }
+  const urs=ov.querySelector('#u_reset');
+  if(urs){
+    urs.onclick=async()=>{
+      if(!confirm('Полный сброс: удалятся ВСЕ профили, чаты и каналы приложения. Команду придётся создать заново. Продолжить?'))return;
+      const word=prompt('Для подтверждения введите слово СБРОС');
+      if(word!=='СБРОС'){toast('Отменено: нужно ввести слово СБРОС');return;}
+      try{
+        await db.ref('team').remove();
+        await db.ref('channels').remove();
+        await db.ref('profiles').remove();
+        await db.ref('chat').remove();
+        await db.ref('push_last').remove();
+        await db.ref('push_subs').remove();
+        ov.remove();
+        localStorage.removeItem('gk_uid');
+        if(profRef){profRef.off();profRef=null;}
+        if(chanRef){chanRef.off();chanRef=null;}
+        if(chatRef){chatRef.off();chatRef=null;}
+        clearInterval(hb);clearInterval(tick);
+        ME=null;TEAM=null;profiles={};channels={};
+        toast('Команда сброшена — создайте заново');
+        renderCreateTeam();
+      }catch(e){toast('Ошибка сброса: '+e.message);}
+    };
   }
 ov.querySelector('#u_x').onclick=()=>ov.remove();
   ov.onclick=e=>{if(e.target===ov)ov.remove()};
