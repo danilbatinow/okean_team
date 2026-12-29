@@ -1,6 +1,6 @@
 importScripts('https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js');
 importScripts('https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js');
-const SW_CFG={apiKey:"AIzaSyC-SWBq7njDFRsfqSPZvuqKx69aFCizp68",authDomain:"garden-okean.firebaseapp.com",databaseURL:"https://garden-okean-default-rtdb.firebaseio.com",projectId:"garden-okean",storageBucket:"garden-okean.firebasestorage.app",messagingSenderId:"431821204394",appId:"1:431821204394:web:75ef4b17f7330f3b0d59d3"};
+const SW_CFG={apiKey:"AIzaSyBQq0jb39v2nWuKAIjb-eMFQRjvEaI4PmM",authDomain:"okean-team.firebaseapp.com",databaseURL:"https://okean-team-default-rtdb.firebaseio.com",projectId:"okean-team",storageBucket:"okean-team.firebasestorage.app",messagingSenderId:"233834165768",appId:"1:233834165768:web:7e47c43713c7faad8643bd"};
 let fbReady=null;
 function fbInit(){if(fbReady)return fbReady;firebase.initializeApp(SW_CFG);fbReady=firebase.database().ref('push_last');return fbReady;}
 self.addEventListener('install',e=>{self.skipWaiting()});

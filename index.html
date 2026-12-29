@@ -104,7 +104,7 @@ function extractJson(s){const a=s.indexOf('{'),b=s.lastIndexOf('}');if(a<0||b<0)
 function isAdm(){return !!ME&&ME.role==='Администратор'}
 function rel(ts){const d=Date.now()-ts;if(d<60000)return 'только что';if(d<3600000)return Math.floor(d/60000)+' мин назад';if(d<86400000)return Math.floor(d/3600000)+' ч назад';return Math.floor(d/86400000)+' дн назад'}
 
-const EMBED_CFG = {apiKey:"AIzaSyC-SWBq7njDFRsfqSPZvuqKx69aFCizp68",authDomain:"garden-okean.firebaseapp.com",databaseURL:"https://garden-okean-default-rtdb.firebaseio.com",projectId:"garden-okean",storageBucket:"garden-okean.firebasestorage.app",messagingSenderId:"431821204394",appId:"1:431821204394:web:75ef4b17f7330f3b0d59d3"};
+const EMBED_CFG = {apiKey:"AIzaSyBQq0jb39v2nWuKAIjb-eMFQRjvEaI4PmM",authDomain:"okean-team.firebaseapp.com",databaseURL:"https://okean-team-default-rtdb.firebaseio.com",projectId:"okean-team",storageBucket:"okean-team.firebasestorage.app",messagingSenderId:"233834165768",appId:"1:233834165768:web:7e47c43713c7faad8643bd"};
 
 function parseCfg(s){
 try{return JSON.parse(extractJson(s))}catch(e){}
@@ -394,7 +394,7 @@ function renderSetup(err){
   <h1>☕ Кофейня Океан</h1>
   <div class="sub">First run — connect Firebase (once)</div>
   <div class="card"><ol>
-  <li>Open <b>console.firebase.google.com</b> → open your project (e.g. garden-okean) or create a new one.</li>
+  <li>Open <b>console.firebase.google.com</b> → open your project (e.g. okean-team) or create a new one.</li>
   <li>Gear icon ⚙️ → <b>Project settings</b> → <b>General</b> tab → <b>Your apps</b> → web icon <code>&lt;/&gt;</code> → <b>Register app</b> → <b>Next</b> → <b>Continue to console</b>.</li>
   <li><b>Build → Realtime Database → Create Database</b> (region: Europe) → <b>Start in test mode</b> → <b>Enable</b>.</li>
   <li><b>Build → Authentication → Get started</b> → <b>Sign-in method</b> tab → <b>Anonymous</b> → <b>Enable</b> → <b>Save</b>.</li>
