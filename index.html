@@ -262,16 +262,25 @@ async function pushDiag(){
   out.textContent=lines.join('\n');
   ov.querySelector('#pd_test').onclick=async()=>{
     if(!sub){out.textContent+='\n\nНет подписки — сначала включите уведомления.';return;}
-    const o=new URL(sub.endpoint).origin;
     try{
-      const jwt=await vapidJwt(o);
-      const r=await fetch(sub.endpoint,{method:'POST',headers:{TTL:'60',Authorization:'vapid t='+jwt+', k='+VPUB}});
-      out.textContent+='\nТест отправки: HTTP '+r.status+(r.status===201?' — принято, уведомление появится в течение ~5 секунд':' — проблема: 401/403 = ошибка VAPID-ключей, 404/410 = подписка недействительна (включите уведомления заново)');
-    }catch(e){out.textContent+='\nТест отправки: ошибка сети — '+e.message;}
+      let statuses=[];
+      if(RELAY_URL){
+        const r=await fetch(RELAY_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({endpoints:[sub.endpoint],ttl:60})});
+        const j=await r.json().catch(()=>null);
+        statuses=(j&&Array.isArray(j.ok))?j.ok:[r.status];
+      }else{
+        const o=new URL(sub.endpoint).origin;
+        const jwt=await vapidJwt(o);
+        const r=await fetch(sub.endpoint,{method:'POST',headers:{TTL:'60',Authorization:'vapid t='+jwt+', k='+VPUB}});
+        statuses=[r.status];
+      }
+      out.textContent+='\nТест отправки: HTTP '+statuses.join(', ')+(statuses[0]===201?' — принято, уведомление появится в течение ~5 секунд':' — 401/403 = проблема VAPID, 404/410 = подписка устарела (включите заново), -1/-2 = сеть/CORS (нужен реле из README)');
+    }catch(e){out.textContent+='\nТест отправки: ошибка сети — '+e.message+(RELAY_URL?'':' Если в консоли браузера видно «blocked by CORS policy» — серверы пушей Google не принимают отправку из браузера, нужно реле (см. README).');}
   };
 }
 
 // ==== Push (Web Push без внешнего сервера) ====
+const RELAY_URL='https://hello-world-winter-lab-8bdc.danil-batinow-dab.workers.dev'; // URL реле Cloudflare Worker (см. README), пусто = прямая отправка
 const VPUB='BLg7sFgtfi7_D630LbMZeEsHC3zPdesCb_wwcID87UhZPWOy7egKpggIOU1NK_parpKrlIoD3a5DFdqS41eHbh4';
 const VX='uDuwWC1-Lv8PrfQtsxl4SwcLfM916wJv_DBwgPztSFk',VY='PWOy7egKpggIOU1NK_parpKrlIoD3a5DFdqS41eHbh4',VD='amqaRhebqbXuYLWLnI0fgzE1zCqi4swmJqjeZhReVLs';
 function b64u(s){s=s.replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';const b=atob(s);return Uint8Array.from(b,c=>c.charCodeAt(0))}
@@ -318,27 +327,35 @@ async function vapidJwt(aud){
 }
 async function firePush(cid,msg){
   try{
+    await updPushLast(cid,msg);
     const s=await db.ref('push_subs').get();
     const all=s.val()||{};
-    const byOrigin={};
+    const eps=[];
     for(const uid in all){
       if(ME.id&&uid===ME.id)continue;
       const prf=profiles[uid]||{};if(prf.pushOn===false)continue;
       for(const k in all[uid]){
         const ep=all[uid][k];
-        if(!ep)continue;
-        try{const o=new URL(ep).origin;(byOrigin[o]=byOrigin[o]||[]).push(ep);}catch(e){}
+        if(ep){try{new URL(ep);eps.push(ep);}catch(e){}}
       }
     }
-    await updPushLast(cid,msg);
+    if(!eps.length)return;
     const results=[];
-    for(const o in byOrigin){
-      let jwt;try{jwt=await vapidJwt(o);}catch(e){continue;}
-      for(const ep of byOrigin[o]){
-        try{
-          const r=await fetch(ep,{method:'POST',headers:{TTL:'86400',Authorization:'vapid t='+jwt+', k='+VPUB}});
-          results.push(r.status);
-        }catch(e){results.push(-1);}
+    if(RELAY_URL){
+      try{
+        const r=await fetch(RELAY_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({endpoints:eps})});
+        const j=await r.json().catch(()=>null);
+        if(j&&Array.isArray(j.ok))results.push(...j.ok);
+        else results.push(-2);
+      }catch(e){results.push(-2);}
+    }else{
+      const byOrigin={};
+      for(const ep of eps){try{const o=new URL(ep).origin;(byOrigin[o]=byOrigin[o]||[]).push(ep);}catch(e){}}
+      for(const o in byOrigin){
+        let jwt;try{jwt=await vapidJwt(o);}catch(e){continue;}
+        for(const ep of byOrigin[o]){
+          try{const r=await fetch(ep,{method:'POST',headers:{TTL:'86400',Authorization:'vapid t='+jwt+', k='+VPUB}});results.push(r.status);}catch(e){results.push(-1);}
+        }
       }
     }
     if(results.length&&!results.some(x=>x===201)){
