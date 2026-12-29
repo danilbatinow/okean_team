@@ -103,21 +103,19 @@ function extractJson(s){const a=s.indexOf('{'),b=s.lastIndexOf('}');if(a<0||b<0)
 function isAdm(){return !!ME&&ME.role==='Администратор'}
 function rel(ts){const d=Date.now()-ts;if(d<60000)return 'только что';if(d<3600000)return Math.floor(d/60000)+' мин назад';if(d<86400000)return Math.floor(d/3600000)+' ч назад';return Math.floor(d/86400000)+' дн назад'}
 
-const EMBED_CFG = `const firebaseConfig = {
-  apiKey: "AIzaSyC-SWBq7njDFRsfqSPZvuqKx69aFCizp68",
-  authDomain: "garden-okean.firebaseapp.com",
-  databaseURL: "https://garden-okean-default-rtdb.firebaseio.com",
-  projectId: "garden-okean",
-  storageBucket: "garden-okean.firebasestorage.app",
-  messagingSenderId: "431821204394",
-  appId: "1:431821204394:web:75ef4b17f7330f3b0d59d3"
-};`;
+const EMBED_CFG = {apiKey:"AIzaSyC-SWBq7njDFRsfqSPZvuqKx69aFCizp68",authDomain:"garden-okean.firebaseapp.com",databaseURL:"https://garden-okean-default-rtdb.firebaseio.com",projectId:"garden-okean",storageBucket:"garden-okean.firebasestorage.app",messagingSenderId:"431821204394",appId:"1:431821204394:web:75ef4b17f7330f3b0d59d3"};
+
+function parseCfg(s){
+try{return JSON.parse(extractJson(s))}catch(e){}
+const o=extractJson(s).replace(/([{,]\s*)([A-Za-z_$][\w$]*)\s*:/g,'$1"$2":').replace(/'/g,'"');
+return JSON.parse(o);}
 
 async function boot(){
-  const raw=localStorage.getItem('gk_cfg')||EMBED_CFG;
-  if(!raw){renderSetup();return;}
+  const raw=localStorage.getItem('gk_cfg');
+  let cfg;
+  try{cfg=raw?parseCfg(raw):EMBED_CFG;}catch(e){renderSetup('Ошибка: не удалось разобрать конфигурацию');return;}
   try{
-    firebase.initializeApp(JSON.parse(extractJson(raw)));
+    firebase.initializeApp(cfg);
     db=firebase.database();
     try{await firebase.auth().signInAnonymously();}catch(e){}
     const snap=await db.ref('team/meta').get();
@@ -156,7 +154,7 @@ function renderSetup(err){
   </div></div>`;
   q('b1').onclick=()=>{
     const v=q('cfg').value.trim();
-    try{JSON.parse(extractJson(v));}catch(e){q('b1').nextElementSibling&&0;const e2=q('cfg').parentElement.querySelector('.err');e2.textContent='Это не похоже на конфигурацию Firebase: нужны фигурные скобки { }';return;}
+    try{parseCfg(v);}catch(e){q('b1').nextElementSibling&&0;const e2=q('cfg').parentElement.querySelector('.err');e2.textContent='Это не похоже на конфигурацию Firebase: нужны фигурные скобки { }';return;}
     localStorage.setItem('gk_cfg',v);location.reload();
   };
   const rst=q('b0');if(rst)rst.onclick=()=>{localStorage.removeItem('gk_cfg');localStorage.removeItem('gk_uid');location.reload();};
