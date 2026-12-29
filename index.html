@@ -78,6 +78,25 @@ nav.tabs .ico{font-size:20px;line-height:1}
 .toast{position:fixed;left:50%;bottom:95px;transform:translateX(-50%);background:var(--panel2);border:1px solid var(--line);color:var(--text);padding:10px 16px;border-radius:12px;font-size:14px;z-index:60;opacity:0;transition:opacity .25s;pointer-events:none;max-width:90%}
 .toast.show{opacity:1}
 .soon{padding:40px 24px;text-align:center;color:var(--muted);flex:1;display:flex;flex-direction:column;justify-content:center;gap:8px}
+
+.bar .sub{background:var(--panel2);color:var(--text);font-size:15px}
+.bar .sub.rec{background:#e04545;color:#fff}
+.uplst{font-size:12px;color:var(--muted);padding:0 14px 4px;min-height:16px}
+.mimg{max-width:min(260px,60vw);border-radius:10px;display:block;cursor:pointer}
+.mvid{max-width:min(280px,64vw);border-radius:10px;display:block}
+.circ{width:150px;height:150px;border-radius:50%;overflow:hidden;cursor:pointer}
+.circ video{width:100%;height:100%;object-fit:cover}
+.vmsg{display:flex;align-items:center;gap:8px;min-width:180px;cursor:pointer}
+.vbtn{width:34px;height:34px;border-radius:50%;background:rgba(255,255,255,.15);display:flex;align-items:center;justify-content:center;flex:0 0 auto}
+.vbar{flex:1;height:4px;border-radius:2px;background:rgba(255,255,255,.25);position:relative;overflow:hidden}
+.vfill{position:absolute;left:0;top:0;bottom:0;width:0;background:#fff;border-radius:2px}
+.vdur{font-size:11px;opacity:.75;min-width:34px;text-align:right}
+.mfile{color:#cfeef2;text-decoration:underline}
+.fsz{opacity:.7;font-size:11px}
+.camwrap{display:flex;align-items:center;justify-content:center}
+.camprev{width:min(78vw,460px);max-height:60vh;border-radius:12px;background:#000;object-fit:contain}
+.camcircle{width:min(72vw,320px);aspect-ratio:1/1;border-radius:50%;overflow:hidden;background:#000}
+.timer{font-variant-numeric:tabular-nums;color:var(--muted);font-size:14px;text-align:center;margin-top:8px;min-height:18px}
 </style>
 </head>
 <body>
@@ -90,7 +109,7 @@ nav.tabs .ico{font-size:20px;line-height:1}
 "use strict";
 const app=document.getElementById('app');
 const q=id=>document.getElementById(id);
-const ROLES=['Бариста','Старший смены','Пекарь','Кондитер','Администратор','Сотрудник'];
+const ROLES=['Бариста','Старший смены','Пекарь','Кондитер','Управляющий','Сотрудник'];
 let db=null,ME=null,TEAM=null,profiles={},channels={},curCid='general',curView='chat',chatRef=null,profRef=null,chanRef=null,hb=null,tick=null;
 let msgs={},lastDay='';
 
@@ -101,7 +120,8 @@ function av(n){const p=String(n||'').trim().split(/\s+/);return (((p[0]||'')[0]|
 function newId(){return 'p'+Date.now().toString(36)+Math.random().toString(36).slice(2,7)}
 function toast(m){const t=q('toast');t.textContent=m;t.classList.add('show');clearTimeout(t._x);t._x=setTimeout(()=>t.classList.remove('show'),2600)}
 function extractJson(s){const a=s.indexOf('{'),b=s.lastIndexOf('}');if(a<0||b<0)throw new Error('Не вижу конфигурацию');return s.slice(a,b+1)}
-function isAdm(){return !!ME&&ME.role==='Администратор'}
+function isAdm(){return !!ME&&ME.role==='Управляющий'}
+function roleOpts(p){const cur=(p&&p.role)||'';const extra=(cur&&!ROLES.includes(cur))?`<option selected>${h(cur)}</option>`:'';return extra+ROLES.map(r=>`<option${cur===r?' selected':''}>${r}</option>`).join('');}
 function rel(ts){const d=Date.now()-ts;if(d<60000)return 'только что';if(d<3600000)return Math.floor(d/60000)+' мин назад';if(d<86400000)return Math.floor(d/3600000)+' ч назад';return Math.floor(d/86400000)+' дн назад'}
 
 const EMBED_CFG = {apiKey:"AIzaSyBQq0jb39v2nWuKAIjb-eMFQRjvEaI4PmM",authDomain:"okean-team.firebaseapp.com",databaseURL:"https://okean-team-default-rtdb.firebaseio.com",projectId:"okean-team",storageBucket:"okean-team.firebasestorage.app",messagingSenderId:"233834165768",appId:"1:233834165768:web:7e47c43713c7faad8643bd"};
@@ -150,8 +170,8 @@ function openProfileModal(pid){
         <span>${avaImg(p,64)}</span>
         <div><div style="font-weight:700;font-size:16px">${h(p.name||'')}</div><div style="color:var(--muted);font-size:14px">${h(p.role||'')}</div></div>
       </div>
-      <label>Год рождения</label><div>${p.birth?h(String(p.birth))+' г. р.':'— не указан —'}</div>
-      ${adm?`<label>Должность (может менять только администратор)</label><select id="m_rl">${ROLES.map(r=>`<option${(p.role===r?' selected':'')}>${r}</option>`).join('')}</select>
+      <label>Год рождения</label><div>${p.birth?h(String(p.birth))+' г. р.':'— не указан —'}</div>${p.phone?`<label>Телефон</label><div>${h(p.phone)}</div>`:''}
+      ${adm?`<label>Должность (может менять только управляющий)</label><select id="m_rl">${roleOpts(p)}</select>
       <div class="err" id="p_e"></div>
       <button class="btn" id="p_save">Сохранить должность</button>`:'<div class="sub" style="color:var(--muted);font-size:13px;margin-top:6px">Редактирование профиля доступно только его владельцу.</div>'}
       <button class="btn sec" id="p_x">Закрыть</button>
@@ -170,7 +190,7 @@ function openProfileModal(pid){
     };
     return;
   }
-  const roleHtml=adm?'<label>Должность</label><select id="p_rl">${ROLES.map(r=>`<option${(p.role===r?\' selected\':\'\')}>${r}</option>`).join(\'\')}</select>':'';
+  const roleHtml=adm?'<label>Должность</label><select id="p_rl">'+roleOpts(p)+'</select>':'';
   const photoHtml=p.photo?'<button class="btn sec" id="p_rm" style="margin-top:8px;padding:8px 12px;font-size:14px">Убрать фото</button>':'';
   ov.innerHTML=`<div class="modal">
     <h1 style="font-size:18px">Мой профиль</h1>
@@ -184,6 +204,7 @@ function openProfileModal(pid){
     <input type="file" id="p_file" accept="image/*" style="display:none">
     <label>Имя</label><input id="p_nm" maxlength="40" value="${h(p.name||'')}">
     <label>Год рождения</label><select id="p_by"><option value="">— не указан —</option>${byears(p.birth)}</select>
+    <label>Телефон</label><input id="p_ph" inputmode="tel" maxlength="20" value='${h(p.phone||"")}'>
     ${roleHtml}
     <label>Уведомления</label>
     <button class="btn sec" id="p_push" style="margin-top:0;padding:10px 12px;font-size:14px">${p.pushOn===false?'🔕 Выключены':'🔔 Включены'}</button>
@@ -218,9 +239,11 @@ function openProfileModal(pid){
     const nm=ov.querySelector('#p_nm').value.trim();
     if(nm.length<2){ov.querySelector('#p_e').textContent='Имя минимум 2 символа';return;}
     const by=ov.querySelector('#p_by').value;
+    const phEl=ov.querySelector('#p_ph');
     const upd={name:nm,birth:by?Number(by):null,photo:p.photo||null,pushOn:p.pushOn===false?false:null};
+    if(phEl){const pv=phEl.value.trim();const pd=pv.replace(/\D/g,'');if(pd&&(pd.length<10||pd.length>15)){ov.querySelector('#p_e').textContent='Телефон: 10–15 цифр';return;}upd.phone=pv;}
     const rl=ov.querySelector('#p_rl');
-    if(rl)upd.role=rl.value;
+    if(rl&&rl.value)upd.role=rl.value;
     try{
       await db.ref('profiles/'+pid).update(upd);
       ME=Object.assign({},ME,upd);
@@ -435,9 +458,9 @@ function renderCreateTeam(){
       const id=newId();
       await db.ref('team/meta').set({codeHash:await sha(tc),name:'Кофейня Океан',created:firebase.database.ServerValue.TIMESTAMP});
       await db.ref('channels/general').set({name:'Общий',ts:firebase.database.ServerValue.TIMESTAMP,createdBy:id});
-      await db.ref('profiles/'+id).set({name:nm,role:'Администратор',pinHash:await sha(pn),created:firebase.database.ServerValue.TIMESTAMP,lastSeen:Date.now()});
+      await db.ref('profiles/'+id).set({name:nm,role:'Управляющий',pinHash:await sha(pn),created:firebase.database.ServerValue.TIMESTAMP,lastSeen:Date.now()});
       localStorage.setItem('gk_uid',id);
-      ME={id,name:nm,role:'Администратор'};
+      ME={id,name:nm,role:'Управляющий'};
       enter();
     }catch(e){q('e').textContent='Ошибка: '+e.message;}
   };
@@ -449,7 +472,7 @@ function renderLogin(){
   <div class="card">
   <label>Код команды</label><input id="tc" autocomplete="off" maxlength="32">
   <div class="err" id="e"></div>
-  <button class="btn" id="b">Войти</button>
+  <button class="btn" id="b">Войти</button><button class="btn sec" id="regbtn" style="margin-top:8px">Регистрация сотрудника</button>
   </div><div id="step2"></div></div></div>`;
   q('b').onclick=async()=>{
     try{
@@ -460,7 +483,258 @@ function renderLogin(){
     }catch(err){q('e').textContent='Ошибка: '+err.message;}
   };
   q('tc').onkeydown=ev=>{if(ev.key==='Enter')q('b').click()};
+  q('regbtn').onclick=async()=>{
+    try{
+      const snap=await db.ref('team/meta').get();
+      const ch=snap.val()&&snap.val().codeHash;
+      if(ch===await sha(q('tc').value.trim())){q('e').textContent='';showRegForm();}
+      else q('e').textContent='Неверный код команды';
+    }catch(err){q('e').textContent='Ошибка: '+err.message;}
+  };
   q('tc').focus();
+}
+
+
+// ===== Медиа и регистрация (v19) =====
+const MLABEL={img:'Фото',video:'Видео',circle:'Кружок',audio:'Аудио',voice:'Голосовое',file:'Файл'};
+function setUpl(t){const el=q('uplst');if(el)el.textContent=t||'';}
+function fmtSize(n){if(!n)return '';const u=['Б','КБ','МБ','ГБ'];let i=0;while(n>=1024&&i<3){n/=1024;i++;}return (i?n.toFixed(1):n)+' '+u[i];}
+function fmtDur(s){s=Math.max(0,Math.floor(s||0));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');}
+
+function mType(f){
+  if(f&&f._circle)return 'circle';
+  if(f&&f._voice)return 'voice';
+  const t=(f.type||'').toLowerCase();
+  if(t.startsWith('image/'))return 'img';
+  if(t.startsWith('video/'))return 'video';
+  if(t.startsWith('audio/'))return 'audio';
+  return 'file';
+}
+
+async function upl(file,onpct){
+  const r=await fetch(RELAY_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'presign',name:file.name||'file',mime:file.type||''})});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error('реле '+r.status);
+  if(j.error==='not_configured')throw new Error('Загрузка файлов не настроена: нужен бакет Object Storage и ключи в настройках функции');
+  if(!j.put||!j.put.url)throw new Error(j.error||'нет ссылки загрузки');
+  await new Promise((res,rej)=>{
+    const x=new XMLHttpRequest();
+    x.open('PUT',j.put.url);
+    if(j.put.headers)for(const k in j.put.headers)x.setRequestHeader(k,j.put.headers[k]);
+    x.upload.onprogress=e=>{if(e.lengthComputable&&onpct)onpct(Math.round(e.loaded/e.total*100));};
+    x.onload=()=>{x.status<300?res():rej(new Error('хранилище '+x.status));};
+    x.onerror=()=>rej(new Error('сеть'));
+    x.send(file);
+  });
+  return {url:j.get,key:j.key};
+}
+
+async function sendMedia(files){
+  for(const f of Array.from(files||[])){
+    const label=MLABEL[mType(f)]||'Файл';
+    try{
+      const up=await upl(f,p=>setUpl('Отправка '+label+': '+p+'%'));
+      const t=mType(f);
+      const msg={uid:ME.id,name:ME.name,text:'',media:{url:up.url,name:f.name||'',mime:f.type||'',size:f.size,type:t},ts:firebase.database.ServerValue.TIMESTAMP};
+      await db.ref('chat/'+curCid).push().set(msg);
+      firePush(curCid,{name:ME.name,text:'📎 '+label});
+      setUpl('');
+    }catch(e){setUpl('');toast('Не отправилось: '+((e&&e.message)||e));}
+  }
+}
+
+function pickFiles(accept,multiple,mark){
+  const inp=document.createElement('input');
+  inp.type='file';inp.accept=accept;if(multiple)inp.multiple=true;
+  inp.onchange=()=>{if(!inp.files||!inp.files.length)return;const fs=Array.from(inp.files);if(mark)fs.forEach(x=>x[mark]=true);sendMedia(fs);};
+  inp.click();
+}
+
+function attachMenu(){
+  const ov=document.createElement('div');ov.className='overlay';
+  ov.innerHTML=`<div class="modal">
+    <h1 style="font-size:18px">Отправить</h1>
+    <button class="btn sec" id="am_cam">📷 Снять фото</button>
+    <button class="btn sec" id="am_gal">🖼 Фото из галереи</button>
+    <button class="btn sec" id="am_vid">🎬 Видео из галереи</button>
+    <button class="btn sec" id="am_aud">🎵 Аудио / музыка</button>
+    <button class="btn sec" id="am_file">📄 Любой файл</button>
+    <button class="btn sec" id="am_circ">🎥 Кружок видео</button>
+    <button class="btn sec" id="am_x">Закрыть</button></div>`;
+  document.body.appendChild(ov);
+  ov.onclick=e=>{if(e.target===ov)ov.remove()};
+  ov.querySelector('#am_x').onclick=()=>ov.remove();
+  ov.querySelector('#am_cam').onclick=()=>{ov.remove();cameraModal('photo');};
+  ov.querySelector('#am_circ').onclick=()=>{ov.remove();cameraModal('circle');};
+  ov.querySelector('#am_gal').onclick=()=>{ov.remove();pickFiles('image/*',true);};
+  ov.querySelector('#am_vid').onclick=()=>{ov.remove();pickFiles('video/*',true);};
+  ov.querySelector('#am_aud').onclick=()=>{ov.remove();pickFiles('audio/*',true);};
+  ov.querySelector('#am_file').onclick=()=>{ov.remove();pickFiles('*/*',true);};
+}
+
+async function cameraModal(mode){
+  let facing=mode==='circle'?'user':'environment';
+  let stream=null,rec=null,chunks=[],t0=0,timer=null;
+  const ov=document.createElement('div');ov.className='overlay';
+  const cls=mode==='circle'?'camcircle':'camprev';
+  ov.innerHTML=`<div class="modal">
+    <div class="camwrap"><video id="camv" class="${cls}" autoplay playsinline muted></video></div>
+    <div class="timer" id="camt"></div>
+    <div style="display:flex;gap:8px;justify-content:center;margin-top:10px">
+      <button class="btn sec" id="cam_flip">🔄</button>
+      <button class="btn" id="cam_go">${mode==='circle'?'● Запись':'📷 Снять'}</button>
+      <button class="btn sec" id="cam_x">Отмена</button>
+    </div></div>`;
+  document.body.appendChild(ov);
+  const cleanup=()=>{if(timer)clearInterval(timer);if(rec&&rec.state!=='inactive')try{rec.stop();}catch(e){}if(stream)stream.getTracks().forEach(t=>t.stop());};
+  ov.querySelector('#cam_x').onclick=()=>{cleanup();ov.remove();};
+  ov.onclick=e=>{if(e.target===ov){cleanup();ov.remove();}};
+  const v=ov.querySelector('#camv');
+  const open=async()=>{
+    if(stream)stream.getTracks().forEach(t=>t.stop());
+    try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:1920},height:{ideal:1080}},audio:mode==='circle'});}
+    catch(e){cleanup();ov.remove();if(mode==='photo')pickFiles('image/*',false);else toast('Камера недоступна: '+((e&&e.message)||e));return;}
+    v.srcObject=stream;v.play().catch(()=>{});
+  };
+  open();
+  ov.querySelector('#cam_flip').onclick=()=>{facing=facing==='user'?'environment':'user';open();};
+  const btn=ov.querySelector('#cam_go');
+  if(mode==='photo'){
+    btn.onclick=()=>{
+      const c=document.createElement('canvas');c.width=v.videoWidth||1280;c.height=v.videoHeight||720;
+      c.getContext('2d').drawImage(v,0,0);
+      c.toBlob(b=>{
+        if(!b){toast('Не удалось снять фото');return;}
+        cleanup();ov.remove();
+        sendMedia([new File([b],'photo_'+Date.now()+'.jpg',{type:'image/jpeg'})]);
+      },'image/jpeg',0.95);
+    };
+    return;
+  }
+  btn.onclick=()=>{
+    if(rec&&rec.state!=='inactive'){rec.stop();return;}
+    const mime=['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm','video/mp4'].find(m=>window.MediaRecorder&&MediaRecorder.isTypeSupported(m));
+    try{rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:6000000,audioBitsPerSecond:128000});}
+    catch(e){toast('Запись недоступна: '+((e&&e.message)||e));return;}
+    chunks=[];
+    rec.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data);};
+    rec.onstop=()=>{
+      clearInterval(timer);
+      const dur=Date.now()-t0;btn.textContent='● Запись';
+      const mt=rec.mimeType||'video/webm';
+      rec=null;
+      if(dur<500){chunks=[];return;}
+      const ext=mt.indexOf('mp4')>=0?'mp4':'webm';
+      const f=new File([new Blob(chunks,{type:mt})],'circle_'+Date.now()+'.'+ext,{type:mt});
+      f._circle=true;
+      cleanup();ov.remove();
+      sendMedia([f]);
+    };
+    t0=Date.now();
+    rec.start();
+    btn.textContent='■ Стоп';
+    const el=ov.querySelector('#camt');
+    timer=setInterval(()=>{el.textContent=fmtDur((Date.now()-t0)/1000);},1000);
+  };
+}
+
+let rec=null,recTimer=null,recT0=0;
+async function toggleVoiceRec(){
+  const btn=q('mic');if(!btn)return;
+  if(rec&&rec.state!=='inactive'){rec.stop();return;}
+  try{
+    const st=await navigator.mediaDevices.getUserMedia({audio:true});
+    const mime=['audio/webm;codecs=opus','audio/webm','audio/mp4'].find(m=>window.MediaRecorder&&MediaRecorder.isTypeSupported(m));
+    rec=new MediaRecorder(st,{mimeType:mime,audioBitsPerSecond:128000});
+    const chunks=[];
+    rec.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data);};
+    rec.onstop=()=>{
+      clearInterval(recTimer);btn.textContent='🎤';btn.classList.remove('rec');
+      const dur=Date.now()-recT0;
+      st.getTracks().forEach(t=>t.stop());
+      const mt=rec.mimeType||'audio/webm';
+      rec=null;
+      if(dur<500){toast('Слишком короткая запись');return;}
+      const ext=mt.indexOf('mp4')>=0?'m4a':'webm';
+      const f=new File([new Blob(chunks,{type:mt})],'voice_'+Date.now()+'.'+ext,{type:mt});
+      f._voice=true;
+      sendMedia([f]);
+    };
+    recT0=Date.now();
+    rec.start();
+    btn.textContent='⏹';btn.classList.add('rec');
+    let s=0;
+    recTimer=setInterval(()=>{s++;setUpl('● Запись '+fmtDur(s));},1000);
+  }catch(e){toast('Микрофон недоступен: '+((e&&e.message)||e));}
+}
+
+function msgBody(m){
+  const md=m.media;
+  if(!md)return h(m.text||'').replace(/\n/g,'<br>');
+  const t=md.type||'file';
+  if(t==='img')return `<img class="mimg" src="${h(md.url)}" alt="Фото">`;
+  if(t==='circle')return `<div class="circ"><video src="${h(md.url)}" muted playsinline preload="metadata"></video></div>`;
+  if(t==='video')return `<video class="mvid" src="${h(md.url)}" controls preload="metadata"></video>`;
+  if(t==='voice')return `<div class="vmsg" data-murl="${h(md.url)}"><span class="vbtn">▶</span><span class="vbar"><span class="vfill"></span></span><span class="vdur">🎤</span></div>`;
+  if(t==='audio')return `<audio controls src="${h(md.url)}" style="max-width:230px"></audio>`;
+  return `<a class="mfile" href="${h(md.url)}" target="_blank" rel="noopener">📄 ${h(md.name||'Файл')} <span class="fsz">${fmtSize(md.size)}</span></a>`;
+}
+
+function viewMedia(md){
+  const ov=document.createElement('div');ov.className='overlay';
+  const inner=md.type==='img'?`<img src="${h(md.url)}" style="max-width:88vw;max-height:68vh;border-radius:10px">`:`<video src="${h(md.url)}" controls autoplay style="max-width:88vw;max-height:68vh;border-radius:10px"></video>`;
+  ov.innerHTML=`<div class="modal" style="max-width:94vw">${inner}<button class="btn sec" id="vmx" style="margin-top:10px">Закрыть</button></div>`;
+  document.body.appendChild(ov);
+  ov.onclick=e=>{if(e.target===ov)ov.remove()};
+  ov.querySelector('#vmx').onclick=()=>ov.remove();
+}
+
+function toggleVoice(vm){
+  let a=vm._a;
+  if(!a){
+    a=new Audio(vm.dataset.murl);vm._a=a;
+    a.ontimeupdate=()=>{
+      const f=vm.querySelector('.vfill');if(f)f.style.width=(a.currentTime/(a.duration||1)*100)+'%';
+      const d=vm.querySelector('.vdur');if(d)d.textContent=fmtDur(a.currentTime);
+    };
+    a.onended=()=>{const b=vm.querySelector('.vbtn');if(b)b.textContent='▶';};
+  }
+  if(a.paused){
+    document.querySelectorAll('.vmsg').forEach(x=>{if(x!==vm&&x._a&&!x._a.paused)x._a.pause();});
+    a.play().catch(()=>{});
+    const b=vm.querySelector('.vbtn');if(b)b.textContent='⏸';
+  }else{
+    a.pause();
+    const b=vm.querySelector('.vbtn');if(b)b.textContent='▶';
+  }
+}
+
+function showRegForm(){
+  const box=q('step2');
+  box.innerHTML=`<label>Имя</label><input id="r_nm" maxlength="40">
+  <label>Телефон</label><input id="r_ph" inputmode="tel" maxlength="20" placeholder="+7 ...">
+  <label>PIN (4–6 цифр)</label><input id="r_pn" type="password" inputmode="numeric" maxlength="6">
+  <label>Повторите PIN</label><input id="r_pn2" type="password" inputmode="numeric" maxlength="6">
+  <div class="err" id="r_e"></div><button class="btn" id="r_ok">Создать профиль</button>`;
+  q('r_ok').onclick=async()=>{
+    const nm=q('r_nm').value.trim();
+    const ph=q('r_ph').value.trim();
+    const pd=ph.replace(/\D/g,'');
+    const pn=q('r_pn').value,pn2=q('r_pn2').value;
+    const e=q('r_e');
+    if(nm.length<2){e.textContent='Имя минимум 2 символа';return;}
+    if(pd.length<10||pd.length>15){e.textContent='Телефон: 10–15 цифр';return;}
+    if(!/^\d{4,6}$/.test(pn)){e.textContent='PIN: 4–6 цифр';return;}
+    if(pn!==pn2){e.textContent='PIN не совпадает';return;}
+    try{
+      const uid=db.ref('profiles').push().key;
+      await db.ref('profiles/'+uid).set({name:nm,phone:ph,role:'Сотрудник',pinHash:await sha(pn),created:firebase.database.ServerValue.TIMESTAMP,lastSeen:Date.now()});
+      localStorage.setItem('gk_uid',uid);
+      ME={id:uid,name:nm,role:'Сотрудник',phone:ph};
+      enter();
+    }catch(err){e.textContent='Ошибка: '+err.message;}
+  };
+  q('r_nm').focus();
 }
 
 function showProfiles(){
@@ -470,7 +744,7 @@ function showProfiles(){
     profiles=snap.val()||{};
     const l=q('plist');if(!l)return;
     l.innerHTML=Object.entries(profiles).sort((a,b)=>a[1].name.localeCompare(b[1].name,'ru')).map(([id,p])=>
-      `<button class="pbtn" data-id="${id}"><span class="avatar" style="background:${color(p.name)}">${h(av(p.name))}</span><span>${h(p.name)}<br><span class="rl">${h(p.role||'')}</span></span></button>`).join('');
+      `<button class="pbtn" data-id="${id}"><span class="avatar" style="background:${color(p.name)}">${h(av(p.name))}</span><span>${h(p.name)}<br><span class="rl">${h(p.role||'')}</span>${p.phone?`<span class="rl">📞 ${h(p.phone)}</span><br>`:''}</span></button>`).join('');
     l.querySelectorAll('.pbtn').forEach(b=>b.onclick=()=>pinStep(b.dataset.id));
   });
 }
@@ -538,9 +812,20 @@ function showView(v){
 
 function renderChatView(){
   q('main').innerHTML=`<div class="chips" id="chips"></div><div id="msgs"></div>
-  <div class="bar"><input id="txt" placeholder="Сообщение..." maxlength="2000"><button id="send">➤</button></div>`;
+  <div class="bar"><button id="att" class="sub" title="Прикрепить">📎</button><input id="txt" placeholder="Сообщение..." maxlength="2000"><button id="mic" class="sub" title="Голосовое">🎤</button><button id="send">➤</button></div><div class="uplst" id="uplst"></div>`;
   q('send').onclick=send;
+  q('att').onclick=attachMenu;
+  q('mic').onclick=toggleVoiceRec;
   q('txt').onkeydown=ev=>{if(ev.key==='Enter'&&!ev.shiftKey){ev.preventDefault();send()}};
+  const mb=q('msgs');
+  if(mb)mb.onclick=e=>{
+    const im=e.target.closest('.mimg');
+    if(im){viewMedia({type:'img',url:im.getAttribute('src')});return;}
+    const cv=e.target.closest('.circ');
+    if(cv){const vv=cv.querySelector('video');if(vv)viewMedia({type:'circle',url:vv.getAttribute('src')});return;}
+    const vm=e.target.closest('.vmsg');
+    if(vm){toggleVoice(vm);return;}
+  };
 }
 
 function renderChips(){
@@ -582,7 +867,7 @@ function addMsg(box,key,m){
   }
   const own=m.uid===ME.id;
   const tm=d?d.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'}):'';
-  box.insertAdjacentHTML('beforeend',`<div class="msg ${own?'own':''}">${own?'':'<div class="who" style="display:flex;align-items:center;gap:6px">'+avaImg(profiles[m.uid]||{name:m.name},20)+'<span>'+h(m.name||'?')+'</span></div>'}${h(m.text).replace(/\n/g,'<br>')}<div class="tm">${tm}</div></div>`);
+  box.insertAdjacentHTML('beforeend',`<div class="msg ${own?'own':''}">${own?'':'<div class="who" style="display:flex;align-items:center;gap:6px">'+avaImg(profiles[m.uid]||{name:m.name},20)+'<span>'+h(m.name||'?')+'</span></div>'}${msgBody(m)}<div class="tm">${tm}</div></div>`);
   box.scrollTop=box.scrollHeight;
 }
 
@@ -603,7 +888,7 @@ function renderProfilesList(){
    ${isAdm()?'<button class="btn sec" id="addp" style="margin:2px 0 12px">＋ Добавить сотрудника</button>':''}
    ${items.map(([id,p])=>{
      const on=now-(p.lastSeen||0)<120000;
-     return `<div class="row" data-id="${id}" style="cursor:pointer"><span class="dot ${on?'on':''}"></span>${avaImg(p)}<span class="info"><span class="nm">${h(p.name)}${isAdm()&&id!==ME.id?' <span class="iconbtn delp" data-id="'+id+'">✕</span>':''}</span><br><span class="rl">${h(p.role||'')}</span><br><span class="ls">${on?'в сети':p.lastSeen?'был(а) '+rel(p.lastSeen):''}</span></span></div>`;
+     return `<div class="row" data-id="${id}" style="cursor:pointer"><span class="dot ${on?'on':''}"></span>${avaImg(p)}<span class="info"><span class="nm">${h(p.name)}${isAdm()&&id!==ME.id?' <span class="iconbtn delp" data-id="'+id+'">✕</span>':''}</span><br><span class="rl">${h(p.role||'')}</span>${p.phone?`<span class="rl">📞 ${h(p.phone)}</span><br>`:''}<br><span class="ls">${on?'в сети':p.lastSeen?'был(а) '+rel(p.lastSeen):''}</span></span></div>`;
    }).join('')||'<div class="sub">Пока никого</div>'}
   </div>`;
   const ap=q('addp');if(ap)ap.onclick=modalAddProfile;
