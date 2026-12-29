@@ -141,10 +141,39 @@ async function disablePush(){
 function openProfileModal(pid){
   const p=Object.assign({},profiles[pid]||{});
   const own=pid===ME.id;
+  const adm=isAdm();
   const ov=document.createElement('div');ov.className='overlay';
+  if(!own){
+    ov.innerHTML=`<div class="modal">
+      <h1 style="font-size:18px">Профиль</h1>
+      <div style="display:flex;align-items:center;gap:14px">
+        <span>${avaImg(p,64)}</span>
+        <div><div style="font-weight:700;font-size:16px">${h(p.name||'')}</div><div style="color:var(--muted);font-size:14px">${h(p.role||'')}</div></div>
+      </div>
+      <label>Год рождения</label><div>${p.birth?h(String(p.birth))+' г. р.':'— не указан —'}</div>
+      ${adm?`<label>Должность (может менять только администратор)</label><select id="m_rl">${ROLES.map(r=>`<option${(p.role===r?' selected':'')}>${r}</option>`).join('')}</select>
+      <div class="err" id="p_e"></div>
+      <button class="btn" id="p_save">Сохранить должность</button>`:'<div class="sub" style="color:var(--muted);font-size:13px;margin-top:6px">Редактирование профиля доступно только его владельцу.</div>'}
+      <button class="btn sec" id="p_x">Закрыть</button>
+    </div>`;
+    document.body.appendChild(ov);
+    ov.onclick=e=>{if(e.target===ov)ov.remove()};
+    ov.querySelector('#p_x').onclick=()=>ov.remove();
+    const sv=ov.querySelector('#p_save');
+    if(sv)sv.onclick=async()=>{
+      try{
+        await db.ref('profiles/'+pid+'/role').set(ov.querySelector('#m_rl').value);
+        ov.remove();
+        renderShell();updHeader();showView(curView);
+        toast('Должность изменена');
+      }catch(e){ov.querySelector('#p_e').textContent='Ошибка: '+e.message;}
+    };
+    return;
+  }
+  const roleHtml=adm?'<label>Должность</label><select id="p_rl">${ROLES.map(r=>`<option${(p.role===r?\' selected\':\'\')}>${r}</option>`).join(\'\')}</select>':'';
   const photoHtml=p.photo?'<button class="btn sec" id="p_rm" style="margin-top:8px;padding:8px 12px;font-size:14px">Убрать фото</button>':'';
   ov.innerHTML=`<div class="modal">
-    <h1 style="font-size:18px">Профиль</h1>
+    <h1 style="font-size:18px">Мой профиль</h1>
     <div style="display:flex;align-items:center;gap:14px">
       <span id="p_av">${avaImg(p,64)}</span>
       <div>
@@ -155,6 +184,7 @@ function openProfileModal(pid){
     <input type="file" id="p_file" accept="image/*" style="display:none">
     <label>Имя</label><input id="p_nm" maxlength="40" value="${h(p.name||'')}">
     <label>Год рождения</label><select id="p_by"><option value="">— не указан —</option>${byears(p.birth)}</select>
+    ${roleHtml}
     <label>Уведомления</label>
     <button class="btn sec" id="p_push" style="margin-top:0;padding:10px 12px;font-size:14px">${p.pushOn===false?'🔕 Выключены':'🔔 Включены'}</button>
     <div class="err" id="p_e"></div>
@@ -175,11 +205,11 @@ function openProfileModal(pid){
   const pbtn=ov.querySelector('#p_push');
   pbtn.onclick=async()=>{
     const nv=!(p.pushOn===false);
-    if(nv&&own){
+    if(nv){
       const ok=await enablePush();
       if(!ok){ov.querySelector('#p_e').textContent='Разрешите уведомления в браузере (или они заблокированы)';return;}
     }
-    if(!nv&&own)await disablePush();
+    if(!nv)await disablePush();
     p.pushOn=nv;
     pbtn.textContent=nv?'🔔 Включены':'🔕 Выключены';
     ov.querySelector('#p_e').textContent='';
@@ -189,9 +219,11 @@ function openProfileModal(pid){
     if(nm.length<2){ov.querySelector('#p_e').textContent='Имя минимум 2 символа';return;}
     const by=ov.querySelector('#p_by').value;
     const upd={name:nm,birth:by?Number(by):null,photo:p.photo||null,pushOn:p.pushOn===false?false:null};
+    const rl=ov.querySelector('#p_rl');
+    if(rl)upd.role=rl.value;
     try{
       await db.ref('profiles/'+pid).update(upd);
-      if(own){ME=Object.assign({},ME,upd);}
+      ME=Object.assign({},ME,upd);
       ov.remove();
       renderShell();updHeader();showView(curView);
       toast('Сохранено');
@@ -512,7 +544,7 @@ function renderProfilesList(){
   </div>`;
   const ap=q('addp');if(ap)ap.onclick=modalAddProfile;
   document.querySelectorAll('.delp').forEach(b=>b.onclick=e=>{e.stopPropagation();const p=profiles[b.dataset.id]||{};delProfile(b.dataset.id,p.name);});
-  document.querySelectorAll('#main .row[data-id]').forEach(r=>r.onclick=()=>{const id=r.dataset.id;if(id===ME.id||isAdm())openProfileModal(id);});
+  document.querySelectorAll('#main .row[data-id]').forEach(r=>r.onclick=()=>openProfileModal(r.dataset.id));
 }
 
 function modalAddProfile(){
