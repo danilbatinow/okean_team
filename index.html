@@ -573,7 +573,8 @@ function menuMe(){
   const ov=document.createElement('div');ov.className='overlay';
   ov.innerHTML=`<div class="modal">
    <div style="display:flex;gap:12px;align-items:center;margin-bottom:6px">${avaImg(ME,44)}<span><b>${h(ME.name)}</b><br><span class="rl" style="color:var(--muted);font-size:13px">${h(ME.role||'')}</span></span></div>
-   ${isAdm()?`<div id="cc_wrap" style="display:none;margin-top:4px"><input id="cc_code" placeholder="Новый код команды (минимум 4 символа)" autocomplete="off"><div class="err" id="cc_err" style="margin:6px 0 0"></div><button class="btn sec" id="cc_ok" style="margin-top:8px">Сохранить новый код</button></div><button class="btn sec" id="u_code">Сменить код команды</button><button class="btn sec" id="u_reset" style="margin-top:8px;border-color:var(--danger);color:var(--danger)">Пересоздать команду (полный сброс)</button>`:''}<button class="btn danger" id="u_out">Выйти из приложения</button><button class="btn sec" id="u_x">Закрыть</button></div>`;
+   ${isAdm()?`<div id="cc_wrap" style="display:none;margin-top:4px"><input id="cc_code" placeholder="Новый код команды (минимум 4 символа)" autocomplete="off"><div class="err" id="cc_err" style="margin:6px 0 0"></div><button class="btn sec" id="cc_ok" style="margin-top:8px">Сохранить новый код</button></div><button class="btn sec" id="u_code">Сменить код команды</button><button class="btn sec" id="u_reset" style="margin-top:8px;border-color:var(--danger);color:var(--danger)">Пересоздать команду (полный сброс)</button>`:''}<button class="btn sec" id="u_prof">Настройки профиля</button>
+   <button class="btn danger" id="u_out">Выйти из приложения</button><button class="btn sec" id="u_x">Закрыть</button></div>`;
   document.body.appendChild(ov);
   
   const ucode=ov.querySelector('#u_code');
@@ -620,6 +621,7 @@ function menuMe(){
     };
   }
 ov.querySelector('#u_x').onclick=()=>ov.remove();
+  ov.querySelector('#u_prof').onclick=()=>{ov.remove();openProfileModal(ME.id);};
   ov.onclick=e=>{if(e.target===ov)ov.remove()};
   ov.querySelector('#u_out').onclick=()=>{
     ov.remove();
