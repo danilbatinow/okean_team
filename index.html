@@ -105,6 +105,7 @@ nav.tabs .ico{font-size:20px;line-height:1}
 .chatlist{padding:0 0 8px}
 .chatrow{display:flex;align-items:center;gap:12px;padding:10px 12px;cursor:pointer;border-bottom:1px solid rgba(35,64,77,.45)}
 .chatrow:active{background:var(--panel2)}
+.chatrow.dragging{position:relative;z-index:20;background:var(--panel2);box-shadow:0 6px 18px rgba(0,0,0,.45);opacity:.95;user-select:none}
 .cl-info{flex:1;min-width:0;overflow:hidden}
 .cl-nm{font-weight:600;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
 .cl-prev{font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
@@ -137,13 +138,27 @@ const app=document.getElementById('app');
 const q=id=>document.getElementById(id);
 const ROLES=['Бариста','Старший смены','Пекарь','Кондитер','Управляющий','Сотрудник'];
 let db=null,ME=null,TEAM=null,profiles={},channels={},curCid='general',curView='chat',chatRef=null,profRef=null,chanRef=null,hb=null,tick=null;
-let msgs={},lastDay='',lastMsgs={},lastRefs={},inChat=false,pfDirty=false,srvClearTs=0,cleaPrev={},sched={},schedRef=null,schedTimer=null;
+let msgs={},lastDay='',lastMsgs={},lastRefs={},inChat=false,pfDirty=false,srvClearTs=0,cleaPrev={},sched={},schedRef=null,schedTimer=null,chatOrder=[],chatPin={},chatHidden={},dragState=null,dragT=0,grabDy=0,suppressClick=false;
+chatOrder=(()=>{try{return JSON.parse(localStorage.getItem('gk_chatorder'))||[]}catch(e){return[]}})();
+chatPin=(()=>{try{return JSON.parse(localStorage.getItem('gk_chatpin'))||{}}catch(e){return{}}})();
+chatHidden=(()=>{try{return JSON.parse(localStorage.getItem('gk_chhidden'))||{}}catch(e){return{}}})();
+document.addEventListener('touchmove',e=>{if(dragState)e.preventDefault();},{passive:false});
 function localClearTs(cid){const v=localStorage.getItem('gk_clear_'+cid);return v?Number(v):0;}
 function hiddenSet(cid){try{const a=JSON.parse(localStorage.getItem('gk_hidden_'+cid)||'[]');return Array.isArray(a)?new Set(a):new Set();}catch(e){return new Set();}}
 function hideLocal(cid,mid){const s=hiddenSet(cid);if(s.has(mid))return;s.add(mid);try{localStorage.setItem('gk_hidden_'+cid,JSON.stringify(Array.from(s)))}catch(e){}}
 function dmKeyOf(a,b){return 'dm_'+[a,b].sort().join('_');}
 function dmOther(cid){const c=channels[cid]||{};if(c.type!=='dm')return null;const ids=Object.keys(c.members||{}).filter(x=>x!==ME.id);return ids[0]||null;}
-function chatVisible(cid){const c=channels[cid]||{};if(!c.members)return true;return !!c.members[ME.id];}
+function chatVisible(cid){
+  const hid=chatHidden[cid];
+  if(hid!=null){
+    const lm=lastMsgs[cid];
+    if(lm&&lm.ts>hid){delete chatHidden[cid];try{localStorage.setItem('gk_chhidden',JSON.stringify(chatHidden));}catch(_){}}
+    else return false;
+  }
+  const c=channels[cid]||{};
+  if(!c.members)return true;
+  return !!c.members[ME.id];
+}
 function chatTitle(cid){const c=channels[cid]||{};if(c.type==='dm'){const o=dmOther(cid);const p=profiles[o]||{};return p.name||'Сотрудник';}return c.name||cid;}
 function chatAvatar(cid,size){const c=channels[cid]||{};size=size||46;if(c.type==='dm'){const o=dmOther(cid);return avaImg(profiles[o]||{name:'?'},size);}const t=chatTitle(cid);return '<span class="avatar" style="background:'+color(t)+';width:'+size+'px;height:'+size+'px;font-size:'+Math.max(12,Math.round(size*0.4))+'px">'+h(av(t))+'</span>';}
 function subTitle(cid){const c=channels[cid]||{};if(c.type==='dm')return 'личный чат';if(c.members)return 'участников: '+Object.keys(c.members).length;return 'вся команда ('+Object.keys(profiles).length+')';}
@@ -910,8 +925,10 @@ function renderShell(){
       <button data-v="kb"><span class="ico">📚</span>Знания</button>
       <button data-v="plans"><span class="ico">🗓️</span>Планы</button>
       <button data-v="profile"><span class="ico">👤</span>Профиль</button>
+      <button id="matrixbtn"><span class="ico">📊</span>Матрица</button>
     </nav></div>`;
-  document.querySelectorAll('nav.tabs button').forEach(b=>b.onclick=()=>{inChat=false;showView(b.dataset.v);});
+  const mb=q('matrixbtn');if(mb)mb.onclick=()=>{inChat=false;window.open('https://danilbatinow.github.io/garden-matritsa/','_blank');};
+  document.querySelectorAll('nav.tabs button').forEach(b=>{if(b.id==='matrixbtn')return;b.onclick=()=>{inChat=false;showView(b.dataset.v);};});
   updHeader();
 }
 
@@ -976,9 +993,103 @@ function syncListeners(){
   }
 }
 
+function chatCompare(a,b){
+  const pa=chatPin[a]||0,pb=chatPin[b]||0;
+  if((pa?1:0)!==(pb?1:0))return pa?-1:1;
+  if(pa&&pb)return pa-pb;
+  if(a==='general')return -1;
+  if(b==='general')return 1;
+  const oa=chatOrder.indexOf(a),ob=chatOrder.indexOf(b);
+  if(oa>=0&&ob>=0)return oa-ob;
+  if(oa>=0)return -1;
+  if(ob>=0)return 1;
+  return (((lastMsgs[b]||{}).ts)||(channels[b].ts||0))-(((lastMsgs[a]||{}).ts)||(channels[a].ts||0));
+}
+
+function saveChatOrder(){
+  chatOrder=Array.from(document.querySelectorAll('#main .chatrow')).map(x=>x.dataset.c);
+  try{localStorage.setItem('gk_chatorder',JSON.stringify(chatOrder));}catch(_){}
+}
+
+function rowMenu(cid){
+  const pinned=!!chatPin[cid];
+  const opts=[{label:pinned?'📌 Открепить':'📌 Закрепить сверху',fn:()=>{
+    if(pinned)delete chatPin[cid];else chatPin[cid]=Date.now();
+    try{localStorage.setItem('gk_chatpin',JSON.stringify(chatPin));}catch(_){}
+    renderChatList();
+  }}];
+  if(isAdm()&&cid!=='general')opts.push({label:'🗑 Удалить чат у всех',danger:true,fn:()=>delChannel(cid)});
+  askDialog({title:chatTitle(cid),text:'Удерживайте чат и тяните вверх/вниз, чтобы менять порядок.'},opts);
+}
+
+function hideChatLocal(cid){
+  const lm=lastMsgs[cid];
+  const cl=(channels[cid]||{}).clearedAt||0;
+  chatHidden[cid]=lm?Math.max(lm.ts,cl):Math.max(cl,Date.now());
+  localStorage.setItem('gk_clear_'+cid,String(Date.now()));
+  try{localStorage.setItem('gk_chhidden',JSON.stringify(chatHidden));}catch(_){}
+  if(curCid===cid)curCid='general';
+  inChat=false;showView('chat');
+  toast('Чат удалён у вас');
+}
+
+function bindChatGestures(){
+  document.querySelectorAll('#main .chatrow').forEach(r=>{
+    let lpT=null,sx=0,sy=0;
+    r.addEventListener('contextmenu',ev=>{ev.preventDefault();rowMenu(r.dataset.c);});
+    r.addEventListener('pointerdown',e=>{
+      if(lpT||dragState)return;
+      sx=e.clientX;sy=e.clientY;
+      try{r.setPointerCapture(e.pointerId);}catch(_){}
+      const rr=r;
+      lpT=setTimeout(()=>{
+        lpT=null;dragState={row:rr,moved:false};dragT=0;
+        grabDy=e.clientY-rr.getBoundingClientRect().top;
+        rr.classList.add('dragging');
+        suppressClick=true;setTimeout(()=>{suppressClick=false;},400);
+        if(navigator.vibrate)try{navigator.vibrate(30)}catch(_){}
+      },450);
+    });
+    r.addEventListener('pointermove',e=>{
+      if(dragState&&dragState.row===r){
+        e.preventDefault();
+        dragState.moved=true;
+        const cont=q('chatlist');if(!cont)return;
+        r.style.pointerEvents='none';
+        const el=document.elementFromPoint(e.clientX,e.clientY);
+        const t=el&&el.closest?el.closest('.chatrow'):null;
+        r.style.pointerEvents='';
+        if(t&&t!==r){
+          const tr=t.getBoundingClientRect();
+          if(e.clientY<tr.top+tr.height/2)cont.insertBefore(r,t);
+          else cont.insertBefore(r,t.nextSibling);
+        }
+        dragT=e.clientY-grabDy-r.getBoundingClientRect().top+dragT;
+        r.style.transform='translateY('+dragT+'px)';
+        return;
+      }
+      if(lpT&&(Math.abs(e.clientX-sx)>12||Math.abs(e.clientY-sy)>12)){clearTimeout(lpT);lpT=null;}
+    });
+    r.addEventListener('pointerup',()=>{
+      if(lpT){clearTimeout(lpT);lpT=null;}
+      if(dragState&&dragState.row===r){
+        const mv=dragState.moved;
+        r.classList.remove('dragging');r.style.transform='';r.style.pointerEvents='';
+        dragState=null;
+        if(mv)saveChatOrder();else rowMenu(r.dataset.c);
+      }
+    });
+    r.addEventListener('pointercancel',()=>{
+      if(lpT){clearTimeout(lpT);lpT=null;}
+      if(dragState&&dragState.row===r){r.classList.remove('dragging');r.style.transform='';r.style.pointerEvents='';dragState=null;}
+    });
+    r.onclick=()=>{if(suppressClick)return;openChat(r.dataset.c);};
+  });
+}
+
 function renderChatList(){
   if(inChat||!q('main'))return;
-  const cids=Object.keys(channels).filter(cid=>chatVisible(cid)).sort((a,b)=>a==='general'?-1:b==='general'?1:((lastMsgs[b]&&lastMsgs[b].ts)||(channels[b].ts||0))-((lastMsgs[a]&&lastMsgs[a].ts)||(channels[a].ts||0)));
+  const cids=Object.keys(channels).filter(cid=>chatVisible(cid)).sort(chatCompare);
   const myId=ME.id;
   q('main').innerHTML=`<div class="list chatlist" id="chatlist">
    ${isAdm()?'<button class="btn sec" id="newg" style="margin:2px 0 12px">＋ Новая группа</button>':''}
@@ -991,11 +1102,11 @@ function renderChatList(){
      const un=show&&lm.uid!==myId&&lm.ts>myRead;
      const dt=show?timeShort(lm.ts):'';
      const chk=show&&lm.uid===myId?readCheck(cid,lm):'';
-     return `<div class="chatrow ${un?'unread':''}" data-c="${cid}">${chatAvatar(cid)}<span class="cl-info"><span class="cl-nm">${h(chatTitle(cid))}</span><span class="cl-prev">${h(prevText(cid))}</span></span><span class="cl-side"><span class="cl-tm">${dt}</span><span class="cl-chk">${chk}</span></span></div>`;
+     return `<div class="chatrow ${un?'unread':''}" data-c="${cid}">${chatAvatar(cid)}<span class="cl-info"><span class="cl-nm">${chatPin[cid]?'📌 ':''}${h(chatTitle(cid))}</span><span class="cl-prev">${h(prevText(cid))}</span></span><span class="cl-side"><span class="cl-tm">${dt}</span><span class="cl-chk">${chk}</span></span></div>`;
    }).join('')||'<div class="sub" style="padding:20px">Пока нет чатов</div>'}
   </div>`;
   const ng=q('newg');if(ng)ng.onclick=modalNewGroup;
-  document.querySelectorAll('#main .chatrow').forEach(r=>r.onclick=()=>openChat(r.dataset.c));
+  bindChatGestures();
 }
 
 function refreshChecks(){
@@ -1007,26 +1118,19 @@ function refreshChecks(){
 }
 
 function clearChatMenu(cid){
-  const opts=[{label:'🧽 Очистить у себя',fn:()=>{
-    localStorage.setItem('gk_clear_'+cid,String(Date.now()));
-    if(inChat&&curCid===cid){msgs={};lastDay='';const b=q('msgs');if(b)b.innerHTML='';bindChat();}
-    renderChatList();
-    toast('Чат очищен у вас');
-  }}];
-  if(isAdm()){
-    opts.push({label:'🧽 Очистить у всех',danger:true,fn:()=>{
-      db.ref('channels/'+cid+'/clearedAt').set(firebase.database.ServerValue.TIMESTAMP).catch(()=>{});
-      db.ref('chat/'+cid).remove().catch(()=>{});
-      lastMsgs[cid]=null;
-      if(inChat&&curCid===cid){msgs={};lastDay='';const b=q('msgs');if(b)b.innerHTML='';}
-      renderChatList();
-      toast('Чат очищен у всех');
-    }});
-    if(cid!=='general'&&(channels[cid]||{}).type==='group'){
-      opts.push({label:'🗑 Удалить группу',danger:true,fn:()=>delChannel(cid)});
-    }
+  const opts=[
+   {label:'🧽 Очистить у себя',fn:()=>{
+     localStorage.setItem('gk_clear_'+cid,String(Date.now()));
+     if(inChat&&curCid===cid){msgs={};lastDay='';const b=q('msgs');if(b)b.innerHTML='';bindChat();}
+     renderChatList();
+     toast('Чат очищен у вас');
+   }},
+   {label:'🗑 Удалить чат полностью (только у вас)',fn:()=>hideChatLocal(cid)}
+  ];
+  if(isAdm()&&cid!=='general'){
+    opts.push({label:'🗑 Удалить у всех',danger:true,fn:()=>delChannel(cid)});
   }
-  askDialog({title:'Очистить чат?',text:'«У себя» — сообщения пропадут только на этом устройстве. «У всех» — у всех участников.'},opts);
+  askDialog({title:'Очистить или удалить чат?',text:'«У себя» — история исчезнет только на этом устройстве. «Удалить чат» — чат исчезнет из вашего списка; у остальных останется и появится снова, если придёт новое сообщение. «Удалить у всех» — только для управляющего.'},opts);
 }
 
 function msgMenu(key){
@@ -1305,10 +1409,12 @@ function modalNewGroup(){
 }
 
 function delChannel(cid){
-  const nm=(channels[cid]||{}).name||cid;
-  askDialog({title:'Удалить «'+nm+'»?',text:'Группа и все её сообщения будут удалены у всех участников.'},[{label:'Удалить',danger:true,fn:()=>{
+  const nm=chatTitle(cid);
+  askDialog({title:'Удалить «'+nm+'»?',text:'Чат и вся история будут удалены у всех участников.'},[{label:'Удалить',danger:true,fn:()=>{
     db.ref('channels/'+cid).remove();
-    db.ref('chat/'+cid).remove().then(()=>{inChat=false;if(curCid===cid)curCid='general';showView('chat');toast('Группа удалена')});
+    db.ref('chat/'+cid).remove().then(()=>{inChat=false;if(curCid===cid)curCid='general';showView('chat');toast('Чат удалён')});
+    delete chatPin[cid];delete chatHidden[cid];chatOrder=chatOrder.filter(x=>x!==cid);
+    try{localStorage.setItem('gk_chatpin',JSON.stringify(chatPin));localStorage.setItem('gk_chhidden',JSON.stringify(chatHidden));localStorage.setItem('gk_chatorder',JSON.stringify(chatOrder));}catch(_){}
   }}]);
 }
 
