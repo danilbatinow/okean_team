@@ -132,7 +132,7 @@ const app=document.getElementById('app');
 const q=id=>document.getElementById(id);
 const ROLES=['Бариста','Старший смены','Пекарь','Кондитер','Управляющий','Сотрудник'];
 let db=null,ME=null,TEAM=null,profiles={},channels={},curCid='general',curView='chat',chatRef=null,profRef=null,chanRef=null,hb=null,tick=null;
-let msgs={},lastDay='',lastMsgs={},lastRefs={},inChat=false,pfDirty=false;
+let msgs={},lastDay='',lastMsgs={},lastRefs={},inChat=false,pfDirty=false,srvClearTs=0;
 function localClearTs(cid){const v=localStorage.getItem('gk_clear_'+cid);return v?Number(v):0;}
 function hiddenSet(cid){try{const a=JSON.parse(localStorage.getItem('gk_hidden_'+cid)||'[]');return Array.isArray(a)?new Set(a):new Set();}catch(e){return new Set();}}
 function hideLocal(cid,mid){const s=hiddenSet(cid);if(s.has(mid))return;s.add(mid);try{localStorage.setItem('gk_hidden_'+cid,JSON.stringify(Array.from(s)))}catch(e){}}
@@ -1058,22 +1058,42 @@ function updMsgEl(key,m){
   refreshChecks();
 }
 
+function rebuildBox(){
+  const box=q('msgs');if(!box)return;
+  const keep=Object.entries(msgs).filter(([k,m])=>m&&m.ts&&m.ts>=srvClearTs).sort((a,b)=>a[1].ts-b[1].ts);
+  msgs={};lastDay='';box.innerHTML='';
+  for(const [k,m] of keep){
+    if(hiddenSet(curCid).has(k))continue;
+    if(m.ts<localClearTs(curCid))continue;
+    msgs[k]=m;
+    const ds=new Date(m.ts).toLocaleDateString('ru-RU',{day:'numeric',month:'long'});
+    if(ds!==lastDay){box.insertAdjacentHTML('beforeend','<div class="day">'+ds+'</div>');lastDay=ds;}
+    box.insertAdjacentHTML('beforeend',msgHtml(k,m));
+  }
+  box.scrollTop=box.scrollHeight;
+}
+
 function bindChat(){
   if(chatRef)chatRef.off();
   const box=q('msgs');if(!box)return;
+  srvClearTs=0;
   chatRef=db.ref('chat/'+curCid).limitToLast(200);
   chatRef.on('child_added',s=>{
-    if(s.key==='clearedAt'){msgs={};lastDay='';const bb=q('msgs');if(bb)bb.innerHTML='';return;}
+    if(s.key==='clearedAt'){srvClearTs=s.val()||0;rebuildBox();return;}
     const b=q('msgs');if(!b)return;
     addMsg(b,s.key,s.val());
   });
-  chatRef.on('child_changed',s=>{updMsgEl(s.key,s.val());});
+  chatRef.on('child_changed',s=>{
+    if(s.key==='clearedAt'){srvClearTs=s.val()||0;rebuildBox();return;}
+    updMsgEl(s.key,s.val());
+  });
 }
 
 function addMsg(box,key,m){
   if(msgs[key])return;
   if(key==='clearedAt'||!m||!m.ts)return;
   if(m.ts<localClearTs(curCid))return;
+  if(srvClearTs&&m.ts<srvClearTs)return;
   if(hiddenSet(curCid).has(key))return;
   msgs[key]=m;
   const d=m.ts?new Date(m.ts):null;
