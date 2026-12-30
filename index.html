@@ -106,14 +106,19 @@ nav.tabs .ico{font-size:20px;line-height:1}
 .chatrow{display:flex;align-items:center;gap:12px;padding:10px 12px;cursor:pointer;border-bottom:1px solid rgba(35,64,77,.45)}
 .chatrow:active{background:var(--panel2)}
 .gtable{border-collapse:collapse;font-size:11px;white-space:nowrap;width:100%}
-.gtable th,.gtable td{padding:5px 5px;border-bottom:1px solid rgba(35,64,77,.45);text-align:center}
-.gtable .gname{text-align:left;max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.gtable th,.gtable td{padding:6px 4px;border:1px solid rgba(35,64,77,.65);text-align:center;min-width:38px;position:relative}
+.gtable .gname{text-align:left;max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;min-width:96px}
 .gtable th{color:var(--muted);font-weight:600}
-.gtable .gtoday{color:var(--accent);box-shadow:inset 0 -2px 0 var(--accent)}
-.gtable .gme{background:rgba(47,182,163,.10)}
+.gtable .gtoday{color:var(--accent);box-shadow:inset 0 0 0 2px var(--accent)}
+.gtable .gme{background:rgba(47,182,163,.12)}
 .gtable .goff{color:var(--muted)}
-.gtable .gwork{color:var(--text)}
-.gtable .gcode{color:#e8b34b}
+.gtable .gwork{color:var(--text);background:rgba(47,182,163,.14)}
+.gtable .gcode{color:#e8b34b;background:rgba(232,179,75,.14)}
+.gtable td[data-di]{cursor:pointer}
+.gtable td.gnamebtn{cursor:pointer}
+.cmark{position:absolute;top:-1px;right:-1px;font-size:9px;background:var(--accent);border-radius:8px;padding:1px 4px;color:#fff}
+.cmt{border:1px solid var(--line);border-radius:10px;padding:6px 8px;margin-bottom:6px}
+
 .gsubtabs{display:flex;gap:6px;margin:0 0 10px}
 .gsub{flex:1;padding:9px 4px;border-radius:10px;border:1px solid var(--line);background:none;color:var(--muted);font-size:13px;cursor:pointer}
 .gsub.on{background:var(--accent2);color:#fff;border-color:var(--accent);font-weight:600}
@@ -913,6 +918,8 @@ function enter(){
   schedRef.on('value',s=>{sched=s.val()||{};if(inChat)renderSchedBar();});
   if(schedTimer)clearInterval(schedTimer);
   schedTimer=setInterval(tickSched,30000);
+  graphRef=db.ref('graph');
+  graphRef.on('value',s=>{const v=s.val()||{};graphData={};for(const t of GRAPH_TABS){graphData[t.id]={w:gsortWeeks(v[t.id]&&v[t.id].weeks)};}if(curView==='graph')renderGraph();});
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)tickSched();});
   renderShell();
   showView('chat');
@@ -945,49 +952,36 @@ function renderShell(){
   updHeader();
 }
 
-const GRAPH_SID='1W7SPU7CAyoQteWs0jMTDwWqiAVZ35JPAMfsDnNsYaS8';
-function gurl(sheet){return 'https://docs.google.com/spreadsheets/d/'+GRAPH_SID+'/gviz/tq?tqx=out:csv&sheet='+encodeURIComponent(sheet);}
-const GRAPH_TABS=[
- {id:'osnova',label:'Основа',sheets:['основа (копия)']},
- {id:'kuchnya',label:'Кухня',sheets:['Кухня (копия)']},
- {id:'arh',label:'Архив',sheets:['архив 2025 (копия)','Архив 2026 (копия)']}
-];
-const GRAPH_FALLBACK={"osnova":[{"m":"Ноябрь/Декабрь","d":["30","1","2","3","4","5","6"],"r":[["Батинов Данил","А","09:00-12:00","А","вых","А","вых","А"],["Воротилова Арина","вых","вых","О","Т","П","У","СК"],["Губарева Виктория","Отпуск","07:00-15:30","07:00-15:30","07:00-15:30","07:00-15:30","07:00-13:00","вых"],["Кадяев Илья","07:00-20:00","12:00-00:00","15:30-18:00","вых","07:00-15:30","вых","15:30-00:00"],["Корлыханова Анастасия","09:00-15:30","вых","15:30-00:00","09:00-20:30","вых","07:00-15:30","вых"],["Лазарев Олег","07:00-12:00","вых","вых","15:30-00:00","15:30-00:00","13:00-00:00","10:00-19:00"],["Пуртова Анна","вых","15:30-00:00","15:30-00:00","вых","вых","08:00-15:30","07:00-15:30"],["Рачапова Софья","15:30-00:00","вых","09:00-15:30","вых","15:30-19:30","15:30-00:00","вых"],["Царькова Елена","12:00-00:00","вых","вых","10:00-19:00","09:00-00:00","15:30-00:00","15:30-00:00"],["Чуманова Юлия","Боль","07:00-20:00","07:00-15:30","07:00-15:30","вых","вых","07:00-15:30"],["Останина Полина","","","","15:30-00:00","","",""]]},{"m":"Декабрь","d":["7","8","9","10","11","12","13"],"r":[["Батинов Данил","09:00-19:00","11:00-13:00","А","вых","А","09:00-15:30","А"],["Воротилова Арина","О","Т","П","У","С","К","!"],["Губарева Виктория","вых","вых","Б","О","Л","Ь","НИЧНЫЙ"],["Кадяев Илья","09:00-19:00","09:00-00:00","вых","вых","07:00-15:30","07:00-21:00","вых"],["Корлыханова Анастасия","09:00-19:00","15:00-00:00","15:30-00:00","10:00-19:00","вых","15:30-00:00","15:30-00:00"],["Лазарев Олег","07:00-15:30","вых","15:30-00:00","15:00-00:00","вых","07:00-15:30","15:30-00:00"],["Пуртова Анна","09:00-19:00","07:00-15:00","07:00-15:30","10:00-14:00","07:00-15:30","вых","07:00-15:30"],["Рачапова Софья","15:30-00:00","15:30-18:00","вых","15:30-00:00","15:30-00:00","вых","10:00-20:00"],["Царькова Елена","15:30-00:00","вых","10:00-19:00","07:00-15:00","15:30-00:00","15:30-00:00","вых"],["Чуманова Юлия","07:00-15:30","07:00-15:30","07:00-15:30","07:00-15:30","09:00-19:00","вых","07:00-15:30"],["Тренинг центр","вт","","","","","",""],["Пуртова Анна","15:30-17:30","","","","","",""]]},{"m":"Декабрь","d":["14","15","16","17","18","19","20"],"r":[["Батинов Данил","А","вых","А","вых","А","вых","А"],["Воротилова Арина","вых","15:30-00:00","15:30-00:00","15:30-00:00","вых","вых","07:00-15:00"],["Губарева Виктория","БОЛЬ","07:00-15:30","вых","07:00-15:30","07:00-15:30","07:00-15:30","вых"],["Кадяев Илья","15:30-00:00","вых","07:00-16:00","вых","15:30-00:00","15:30-00:00","15:30-00:00"],["Корлыханова Анастасия","О","Т","П","У","С","К","!"],["Лазарев Олег","15:30-00:00","вых","09:00-18:00","15:30-00:00","вых","07:00-15:30","15:00-00:00"],["Пуртова Анна","10:00-19:00","09:00-19:00","15:30-00:00","11:00-12:00","10:00-19:00","09:00-22:00","вых"],["Рачапова Софья","13:30-17:30","15:30-00:00","08:30-15:30","14:00-18:30","вых","вых","10:00-20:00"],["Царькова Елена","07:00-15:30","07:00-15:30","вых","10:00-19:00","07:00-15:30","15:30-00:00","вых"],["Чуманова Юлия","07:00-15:30","вых","вых","07:00-15:30","15:30-00:00","вых","07:00-15:30"],["Тренинг центр","ср","","","","","",""],["Пуртова Анна","08:30-10:00","","","","","",""]]},{"m":"Декабрь","d":["21","22","23","24","25","26","27"],"r":[["Батинов Данил","15:30-20:30","07:00-15:30","А","вых","А","А","А"],["Воротилова Арина","вых","вых","15:30-00:00","15:30-00:00","15:30-00:00","вых","07:00-11:30"],["Губарева Виктория","вых","15:30-00:00","вых","07:00-15:30","вых","07:00-15:30","вых"],["Кадяев Илья","15:30-20:30","вых","07:00-19:00","07:00-15:30","вых","09:00-22:00","вых"],["Корлыханова Анастасия","07:00-15:30","вых","10:00-00:00","вых","15:30-00:00","15:30-00:00","11:30-00:00"],["Лазарев Олег","10:00-20:30","15:30-00:00","вых","15:30-00:00","вых","вых","10:00-21:00"],["Пуртова Анна","10:00-11:00","вых","15:00-17:00","10:00-21:00","07:00-15:30","15:30-00:00","15:30-00:00"],["Рачапова Софья","вых","10:00-20:00","вых","вых","10:00-22:00","07:00-15:30","вых"],["Царькова Елена","О","Т","П","У","С","К","!"],["Чуманова Юлия","07:00-15:30","07:00-15:30","07:00-15:30","вых","07:00-15:30","вых","07:00-15:30"],["Тренинг центр","ср","","","","","",""],["Пуртова Анна","13:00-15:00","","","","","",""]]},{"m":"Декабрь","d":["28","29","30","31","1","2","3"],"r":[["Батинов Данил","А","вых","А","вых","11:30-01:00","А","09:00-12:00"],["Воротилова Арина","07:00-15:30","15:30-00:00","15:30-00:00","вых","11:30-01:00","09:00-18:00","вых"],["Губарева Виктория","вых","07:00-15:30","07:00-15:30","07:00-20:30","вых","07:00-15:30","07:00-15:30"],["Кадяев Илья","10:00-22:00","09:00-22:00","вых","07:00-20:30","вых","13:00-00:00","12:00-00:00"],["Корлыханова Анастасия","15:30-00:00","15:30-00:00","15:30-00:00","вых","14:00-01:00","15:30-00:00","15:30-00:00"],["Лазарев Олег","вых","вых","15:30-00:00","12:00-20:30","вых","07:00-15:30","07:00-15:30"],["Пуртова Анна","15:30-00:00","вых","09:00-15:30","09:00-20:30","вых","15:30-00:00","15:30-00:00"],["Рачапова Софья","вых","вых","вых","вых","вых","вых","вых"],["Царькова Елена","О","Т","П","У","С","К","!"],["Чуманова Юлия","07:00-15:30","07:00-15:30","07:00-15:30","вых","16:00-01:00","вых","вых"]]}],"kuchnya":[{"m":"Декабря","d":["2","3","4","5","6","7","8"],"r":[["Лариса","вых","7:00-23:00","07:00-17:00","вых","7:00-23:00","07:00-17:00","вых"],["Мая","7:00-23:00","07:00-17:00","вых","7:00-23:00","07:00-17:00","вых","7:00-23:00"],["Гулля","07:00-17:00","вых","7:00-23:00","07:00-17:00","вых","7:00-23:00","07:00-17:00"]]},{"m":"Декабря","d":["9","10","11","12","13","14","15"],"r":[["Лариса","7:00-23:00","07:00-17:00","вых","7:00-23:00","07:00-17:00","вых","7:00-23:00"],["Мая","07:00-17:00","вых","7:00-23:00","07:00-17:00","вых","7:00-23:00","07:00-17:00"],["Гулля","вых","7:00-23:00","07:00-17:00","вых","7:00-23:00","07:00-17:00","вых"]]},{"m":"Декабря","d":["16","17","18","19","20","21","22"],"r":[["Лариса","07:00-17:00","вых","7:00-23:00","07:00-17:00","вых","7:00-23:00","07:00-17:00"],["Мая","вых","7:00-23:00","07:00-17:00","вых","7:00-23:00","07:00-17:00","вых"],["Гулля","7:00-23:00","07:00-17:00","вых","7:00-23:00","07:00-17:00","вых","7:00-23:00"]]},{"m":"Декабря","d":["23","24","25","26","27","28","29"],"r":[["Лариса","вых","7:00-23:00","07:00-17:00","вых","7:00-23:00","07:00-17:00","вых"],["Мая","7:00-23:00","07:00-17:00","вых","7:00-23:00","07:00-17:00","вых","7:00-23:00"],["Гулля","07:00-17:00","вых","7:00-23:00","07:00-17:00","вых","7:00-23:00","07:00-17:00"]]},{"m":"Январь","d":["30","31","1","2","3","4","5"],"r":[["Лариса","7:00-23:00","07:00-17:00","11:30-23:00","вых","7:00-23:00","07:00-17:00","вых"],["Мая","07:00-17:00","вых","вых","7:00-23:00","07:00-17:00","вых","7:00-23:00"],["Гулля","вых","7:00-20:00","07:00-18:00","07:00-17:00","вых","7:00-23:00","07:00-17:00"]]},{"m":"Январь","d":["6","7","8","9","10","11","12"],"r":[["Лариса","7:00-23:00","07:00-17:00","вых","7:00-23:00","07:00-17:00","вых","7:00-23:00"],["Мая","07:00-17:00","вых","7:00-23:00","07:00-17:00","вых","7:00-23:00","07:00-17:00"],["Гулля","вых","7:00-23:00","07:00-17:00","вых","7:00-23:00","07:00-17:00","вых"]]},{"m":"Январь","d":["6","7","8","9","10","11","12"],"r":[["Лариса","7:00-23:00","07:00-18:00","вых","вых","07:00-18:00","7:00-23:00","вых"],["Мая","07:00-18:00","вых","7:00-23:00","07:00-16:00","07:00-16:00","вых","7:00-23:00"],["Гулля","вых","7:00-23:00","07:00-16:00","07:00-18:00","вых","07:00-18:00","07:00-18:00"],["Денис","07:00-16:00","07:00-16:00","07:00-18:00","вых","7:00-23:00","07:00-16:00","07:00-16:00"]]}],"arh":[]};
-let graphTab='osnova',graphData={},graphIdxMap={},graphBusy=false,graphSrc='',graphTime=0;
+const GRAPH_TABS=[{id:'osnova',label:'Основа'},{id:'kuchnya',label:'Кухня'},{id:'arh',label:'Архив'}];
+const GRAPH_FALLBACK={"osnova":[{"m":"Ноябрь/Декабрь","d":["30","1","2","3","4","5","6"],"rows":[{"n":"Батинов Данил","c":["А","09:00-12:00","А","вых","А","вых","А"]},{"n":"Воротилова Арина","c":["вых","вых","О","Т","П","У","СК"]},{"n":"Губарева Виктория","c":["Отпуск","07:00-15:30","07:00-15:30","07:00-15:30","07:00-15:30","07:00-13:00","вых"]},{"n":"Кадяев Илья","c":["07:00-20:00","12:00-00:00","15:30-18:00","вых","07:00-15:30","вых","15:30-00:00"]},{"n":"Корлыханова Анастасия","c":["09:00-15:30","вых","15:30-00:00","09:00-20:30","вых","07:00-15:30","вых"]},{"n":"Лазарев Олег","c":["07:00-12:00","вых","вых","15:30-00:00","15:30-00:00","13:00-00:00","10:00-19:00"]},{"n":"Пуртова Анна","c":["вых","15:30-00:00","15:30-00:00","вых","вых","08:00-15:30","07:00-15:30"]},{"n":"Рачапова Софья","c":["15:30-00:00","вых","09:00-15:30","вых","15:30-19:30","15:30-00:00","вых"]},{"n":"Царькова Елена","c":["12:00-00:00","вых","вых","10:00-19:00","09:00-00:00","15:30-00:00","15:30-00:00"]},{"n":"Чуманова Юлия","c":["Боль","07:00-20:00","07:00-15:30","07:00-15:30","вых","вых","07:00-15:30"]},{"n":"Останина Полина","c":["","","","15:30-00:00","","",""]}],"key":"2026-11-30"},{"m":"Декабрь","d":["7","8","9","10","11","12","13"],"rows":[{"n":"Батинов Данил","c":["09:00-19:00","11:00-13:00","А","вых","А","09:00-15:30","А"]},{"n":"Воротилова Арина","c":["О","Т","П","У","С","К","!"]},{"n":"Губарева Виктория","c":["вых","вых","Б","О","Л","Ь","НИЧНЫЙ"]},{"n":"Кадяев Илья","c":["09:00-19:00","09:00-00:00","вых","вых","07:00-15:30","07:00-21:00","вых"]},{"n":"Корлыханова Анастасия","c":["09:00-19:00","15:00-00:00","15:30-00:00","10:00-19:00","вых","15:30-00:00","15:30-00:00"]},{"n":"Лазарев Олег","c":["07:00-15:30","вых","15:30-00:00","15:00-00:00","вых","07:00-15:30","15:30-00:00"]},{"n":"Пуртова Анна","c":["09:00-19:00","07:00-15:00","07:00-15:30","10:00-14:00","07:00-15:30","вых","07:00-15:30"]},{"n":"Рачапова Софья","c":["15:30-00:00","15:30-18:00","вых","15:30-00:00","15:30-00:00","вых","10:00-20:00"]},{"n":"Царькова Елена","c":["15:30-00:00","вых","10:00-19:00","07:00-15:00","15:30-00:00","15:30-00:00","вых"]},{"n":"Чуманова Юлия","c":["07:00-15:30","07:00-15:30","07:00-15:30","07:00-15:30","09:00-19:00","вых","07:00-15:30"]},{"n":"Тренинг центр","c":["вт","","","","","",""]},{"n":"Пуртова Анна","c":["15:30-17:30","","","","","",""]}],"key":"2026-12-07"},{"m":"Декабрь","d":["14","15","16","17","18","19","20"],"rows":[{"n":"Батинов Данил","c":["А","вых","А","вых","А","вых","А"]},{"n":"Воротилова Арина","c":["вых","15:30-00:00","15:30-00:00","15:30-00:00","вых","вых","07:00-15:00"]},{"n":"Губарева Виктория","c":["БОЛЬ","07:00-15:30","вых","07:00-15:30","07:00-15:30","07:00-15:30","вых"]},{"n":"Кадяев Илья","c":["15:30-00:00","вых","07:00-16:00","вых","15:30-00:00","15:30-00:00","15:30-00:00"]},{"n":"Корлыханова Анастасия","c":["О","Т","П","У","С","К","!"]},{"n":"Лазарев Олег","c":["15:30-00:00","вых","09:00-18:00","15:30-00:00","вых","07:00-15:30","15:00-00:00"]},{"n":"Пуртова Анна","c":["10:00-19:00","09:00-19:00","15:30-00:00","11:00-12:00","10:00-19:00","09:00-22:00","вых"]},{"n":"Рачапова Софья","c":["13:30-17:30","15:30-00:00","08:30-15:30","14:00-18:30","вых","вых","10:00-20:00"]},{"n":"Царькова Елена","c":["07:00-15:30","07:00-15:30","вых","10:00-19:00","07:00-15:30","15:30-00:00","вых"]},{"n":"Чуманова Юлия","c":["07:00-15:30","вых","вых","07:00-15:30","15:30-00:00","вых","07:00-15:30"]},{"n":"Тренинг центр","c":["ср","","","","","",""]},{"n":"Пуртова Анна","c":["08:30-10:00","","","","","",""]}],"key":"2026-12-14"},{"m":"Декабрь","d":["21","22","23","24","25","26","27"],"rows":[{"n":"Батинов Данил","c":["15:30-20:30","07:00-15:30","А","вых","А","А","А"]},{"n":"Воротилова Арина","c":["вых","вых","15:30-00:00","15:30-00:00","15:30-00:00","вых","07:00-11:30"]},{"n":"Губарева Виктория","c":["вых","15:30-00:00","вых","07:00-15:30","вых","07:00-15:30","вых"]},{"n":"Кадяев Илья","c":["15:30-20:30","вых","07:00-19:00","07:00-15:30","вых","09:00-22:00","вых"]},{"n":"Корлыханова Анастасия","c":["07:00-15:30","вых","10:00-00:00","вых","15:30-00:00","15:30-00:00","11:30-00:00"]},{"n":"Лазарев Олег","c":["10:00-20:30","15:30-00:00","вых","15:30-00:00","вых","вых","10:00-21:00"]},{"n":"Пуртова Анна","c":["10:00-11:00","вых","15:00-17:00","10:00-21:00","07:00-15:30","15:30-00:00","15:30-00:00"]},{"n":"Рачапова Софья","c":["вых","10:00-20:00","вых","вых","10:00-22:00","07:00-15:30","вых"]},{"n":"Царькова Елена","c":["О","Т","П","У","С","К","!"]},{"n":"Чуманова Юлия","c":["07:00-15:30","07:00-15:30","07:00-15:30","вых","07:00-15:30","вых","07:00-15:30"]},{"n":"Тренинг центр","c":["ср","","","","","",""]},{"n":"Пуртова Анна","c":["13:00-15:00","","","","","",""]}],"key":"2026-12-21"},{"m":"Декабрь","d":["28","29","30","31","1","2","3"],"rows":[{"n":"Батинов Данил","c":["А","вых","А","вых","11:30-01:00","А","09:00-12:00"]},{"n":"Воротилова Арина","c":["07:00-15:30","15:30-00:00","15:30-00:00","вых","11:30-01:00","09:00-18:00","вых"]},{"n":"Губарева Виктория","c":["вых","07:00-15:30","07:00-15:30","07:00-20:30","вых","07:00-15:30","07:00-15:30"]},{"n":"Кадяев Илья","c":["10:00-22:00","09:00-22:00","вых","07:00-20:30","вых","13:00-00:00","12:00-00:00"]},{"n":"Корлыханова Анастасия","c":["15:30-00:00","15:30-00:00","15:30-00:00","вых","14:00-01:00","15:30-00:00","15:30-00:00"]},{"n":"Лазарев Олег","c":["вых","вых","15:30-00:00","12:00-20:30","вых","07:00-15:30","07:00-15:30"]},{"n":"Пуртова Анна","c":["15:30-00:00","вых","09:00-15:30","09:00-20:30","вых","15:30-00:00","15:30-00:00"]},{"n":"Рачапова Софья","c":["вых","вых","вых","вых","вых","вых","вых"]},{"n":"Царькова Елена","c":["О","Т","П","У","С","К","!"]},{"n":"Чуманова Юлия","c":["07:00-15:30","07:00-15:30","07:00-15:30","вых","16:00-01:00","вых","вых"]}],"key":"2026-12-28"}],"kuchnya":[{"m":"Декабря","d":["2","3","4","5","6","7","8"],"rows":[{"n":"Лариса","c":["вых","7:00-23:00","07:00-17:00","вых","7:00-23:00","07:00-17:00","вых"]},{"n":"Мая","c":["7:00-23:00","07:00-17:00","вых","7:00-23:00","07:00-17:00","вых","7:00-23:00"]},{"n":"Гулля","c":["07:00-17:00","вых","7:00-23:00","07:00-17:00","вых","7:00-23:00","07:00-17:00"]}],"key":"2024-12-02"},{"m":"Декабря","d":["9","10","11","12","13","14","15"],"rows":[{"n":"Лариса","c":["7:00-23:00","07:00-17:00","вых","7:00-23:00","07:00-17:00","вых","7:00-23:00"]},{"n":"Мая","c":["07:00-17:00","вых","7:00-23:00","07:00-17:00","вых","7:00-23:00","07:00-17:00"]},{"n":"Гулля","c":["вых","7:00-23:00","07:00-17:00","вых","7:00-23:00","07:00-17:00","вых"]}],"key":"2024-12-09"},{"m":"Декабря","d":["16","17","18","19","20","21","22"],"rows":[{"n":"Лариса","c":["07:00-17:00","вых","7:00-23:00","07:00-17:00","вых","7:00-23:00","07:00-17:00"]},{"n":"Мая","c":["вых","7:00-23:00","07:00-17:00","вых","7:00-23:00","07:00-17:00","вых"]},{"n":"Гулля","c":["7:00-23:00","07:00-17:00","вых","7:00-23:00","07:00-17:00","вых","7:00-23:00"]}],"key":"2024-12-16"},{"m":"Декабря","d":["23","24","25","26","27","28","29"],"rows":[{"n":"Лариса","c":["вых","7:00-23:00","07:00-17:00","вых","7:00-23:00","07:00-17:00","вых"]},{"n":"Мая","c":["7:00-23:00","07:00-17:00","вых","7:00-23:00","07:00-17:00","вых","7:00-23:00"]},{"n":"Гулля","c":["07:00-17:00","вых","7:00-23:00","07:00-17:00","вых","7:00-23:00","07:00-17:00"]}],"key":"2024-12-23"},{"m":"Январь","d":["30","31","1","2","3","4","5"],"rows":[{"n":"Лариса","c":["7:00-23:00","07:00-17:00","11:30-23:00","вых","7:00-23:00","07:00-17:00","вых"]},{"n":"Мая","c":["07:00-17:00","вых","вых","7:00-23:00","07:00-17:00","вых","7:00-23:00"]},{"n":"Гулля","c":["вых","7:00-20:00","07:00-18:00","07:00-17:00","вых","7:00-23:00","07:00-17:00"]}],"key":"2024-12-30"},{"m":"Январь","d":["6","7","8","9","10","11","12"],"rows":[{"n":"Лариса","c":["7:00-23:00","07:00-18:00","вых","вых","07:00-18:00","7:00-23:00","вых"]},{"n":"Мая","c":["07:00-18:00","вых","7:00-23:00","07:00-16:00","07:00-16:00","вых","7:00-23:00"]},{"n":"Гулля","c":["вых","7:00-23:00","07:00-16:00","07:00-18:00","вых","07:00-18:00","07:00-18:00"]},{"n":"Денис","c":["07:00-16:00","07:00-16:00","07:00-18:00","вых","7:00-23:00","07:00-16:00","07:00-16:00"]}],"key":"2025-01-06"}],"arh":[]};
+let graphData={},graphTab='osnova',graphIdxMap={},graphRef=null,graphComRef=null,graphComKey='',graphComments={};
 const GMON=['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
 const GMRE=/^(январ|феврал|март|апрел|май|июн|июл|август|сентябр|октябр|ноябр|декабр)/;
 const GMMAP={'январ':0,'феврал':1,'март':2,'апрел':3,'май':4,'июн':5,'июл':6,'август':7,'сентябр':8,'октябр':9,'ноябр':10,'декабр':11};
 function gmonIdx(s){const l=(s||'').toLowerCase().trim();const m=l.match(GMRE);return m?(GMMAP[m[1]]!=null?GMMAP[m[1]]:-1):-1;}
-function parseCsvRows(text){
-  const rows=[];let row=[],cur='',inQ=false;
-  for(let i=0;i<text.length;i++){
-    const ch=text[i];
-    if(inQ){if(ch==='"'){if(text[i+1]==='"'){cur+='"';i++;}else inQ=false;}else cur+=ch;}
-    else{if(ch==='"')inQ=true;else if(ch===','){row.push(cur);cur='';}else if(ch==='\n'){row.push(cur);cur='';rows.push(row);row=[];}else if(ch==='\r'){continue;}else cur+=ch;}
-  }
-  if(cur!==''||row.length){row.push(cur);rows.push(row);}
-  return rows;
+function gsortWeeks(o){
+  const arr=Object.keys(o||{}).map(k=>Object.assign({},o[k],{key:k}));
+  arr.sort((a,b)=>a.key<b.key?-1:a.key>b.key?1:0);
+  return arr;
 }
-function buildGraph(text){
-  const raw=parseCsvRows(text);
-  const weeks=[];let cur=null;
-  for(const r of raw){
-    const c0=(r[0]||'').trim();
-    const second=(r[1]||'').toLowerCase();
-    if(c0&&gmonIdx(c0)>=0&&(second.indexOf('пн')>=0||second.indexOf('вт')>=0)){cur={m:c0,d:[],r:[]};weeks.push(cur);continue;}
-    if(!cur)continue;
-    const cells=r.slice(1,8).map(x=>(x||'').trim());
-    while(cells.length<7)cells.push('');
-    if(!c0){if(!cur.d.length&&cells.some(x=>x))cur.d=cells.slice(0,7);continue;}
-    if(cells.slice(0,7).every(x=>!x))continue;
-    cur.r.push([c0].concat(cells.slice(0,7)));
-  }
-  return weeks.filter(w=>w.d.length&&w.r.length);
+function curWeeks(){
+  const d=graphData[graphTab];
+  return (d&&d.w&&d.w.length)?d.w:(GRAPH_FALLBACK[graphTab]||[]);
+}
+function curWeek(){
+  const ws=curWeeks();
+  let gi=graphIdxMap[graphTab];
+  if(gi==null||gi>=ws.length){const ci=findCurrentWeek(ws);gi=ci>=0?ci:0;graphIdxMap[graphTab]=gi;}
+  return ws[gi]||null;
 }
 function weekAbs(w){
+  if(w.key&&/^\d{4}-\d{2}-\d{2}$/.test(w.key)){
+    const p=w.key.split('-');
+    return new Date(+p[0],+p[1]-1,+p[2]);
+  }
   const mi=gmonIdx(w.m);
   const now=new Date();let y=now.getFullYear();
-  const d0=Number(w.d[0]);
+  const d0=Number((w.d||[])[0]);
   if(!isNaN(d0)){for(const yy of [now.getFullYear(),now.getFullYear()+1,now.getFullYear()-1]){const dd=new Date(yy,mi,d0);if(Math.abs(dd-now)<200*86400000){y=yy;break;}}}
   return new Date(y,mi,d0);
 }
@@ -1006,76 +1000,150 @@ function gcls(v){
   if(/\d{1,2}:\d{2}/.test(v))return 'gwork';
   return 'gcode';
 }
-async function loadGraph(force){
-  if(graphBusy)return;
-  graphBusy=true;
-  const tab=graphTab;
-  const meta=GRAPH_TABS.find(t=>t.id===tab)||GRAPH_TABS[0];
-  const fresh=Date.now()-10*60*1000;
-  if(!force){
-    try{const c=JSON.parse(localStorage.getItem('gk_graph_'+tab)||'null');
-      if(c&&c.w&&c.w.length){graphData[tab]={w:c.w,t:c.t};if(c.t>fresh)graphSrc='сохранено '+timeShort(c.t);}
-    }catch(e){}
+function isoD(y,mo,d){return y+'-'+String(mo+1).padStart(2,'0')+'-'+String(d).padStart(2,'0');}
+function mondayOf(d){const x=new Date(d);x.setHours(12,0,0,0);x.setDate(x.getDate()-((x.getDay()+6)%7));return x;}
+function saveGraphRows(w,rows){db.ref('graph/'+graphTab+'/weeks/'+w.key+'/rows').set(rows);}
+function addGraphWeek(){
+  const ws=curWeeks();
+  const now=mondayOf(new Date());
+  let start;
+  if(!ws.length)start=now;
+  else{
+    const last=ws[ws.length-1];
+    start=new Date(weekAbs(last).getTime()+7*86400000);
+    if(start.getTime()<now.getTime()-14*86400000)start=now;
+    start=mondayOf(start);
   }
-  if(curView==='graph')renderGraph();
-  const needFetch=force||!graphData[tab]||graphData[tab].t<fresh;
-  if(needFetch){
-    try{
-      const res=await Promise.allSettled(meta.sheets.map(sh=>fetch(gurl(sh),{cache:'no-store'}).then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.text();})));
-      let all=[],ok=false;
-      for(const p of res){if(p.status==='fulfilled'){const w=buildGraph(p.value);if(w.length){all=all.concat(w);ok=true;}}}
-      if(ok&&all.length){
-        graphData[tab]={w:all,t:Date.now()};graphSrc='из Google Таблиц';
-        try{localStorage.setItem('gk_graph_'+tab,JSON.stringify({t:Date.now(),w:all}));}catch(e){}
-      }else throw new Error('нет данных');
-    }catch(e){
-      if(!graphData[tab])graphData[tab]={w:(GRAPH_FALLBACK[tab]||[]),t:0};
-      graphSrc=graphData[tab].t?'не удалось обновить — показываю сохранённое':'вшитая копия';
-    }
-  }
-  graphBusy=false;
-  const cur=graphData[graphTab];
-  if(cur&&cur.w&&cur.w.length){
-    let gi=graphIdxMap[graphTab];
-    if(gi==null||gi>=cur.w.length){const ci=findCurrentWeek(cur.w);gi=ci>=0?ci:0;graphIdxMap[graphTab]=gi;}
-  }
-  if(curView==='graph')renderGraph();
+  const key=isoD(start.getFullYear(),start.getMonth(),start.getDate());
+  if(curWeeks().find(x=>x.key===key)){toast('Такая неделя уже есть');return;}
+  const prev=ws[ws.length-1];
+  const rows=(prev&&prev.rows||[]).map(r=>({n:r.n||'',c:['','','','','','','']}));
+  const d=[];for(let i=0;i<7;i++){const dd=new Date(start.getTime()+i*86400000);d.push(String(dd.getDate()));}
+  db.ref('graph/'+graphTab+'/weeks/'+key).set({m:GMON[start.getMonth()],d:d,rows:rows});
+  toast('Неделя добавлена');
 }
-function renderGraph(){
-  if(curView!=='graph'||inChat||!q('main'))return;
-  const d=graphData[graphTab];
-  q('main').innerHTML=`<div class="list">
-   <div class="gsubtabs">${GRAPH_TABS.map(t=>`<button class="gsub ${t.id===graphTab?'on':''}" data-t="${t.id}">${h(t.label)}</button>`).join('')}</div>
-   ${d&&d.w&&d.w.length?`
-   <div style="display:flex;align-items:center;gap:8px;margin:2px 0 10px">
-     <button class="btn sec" id="gw_l" style="width:auto;padding:8px 14px">‹</button>
-     <div style="flex:1;text-align:center;font-weight:600">${h((d.w[graphIdxMap[graphTab]]||d.w[0]).m)} ${h((d.w[graphIdxMap[graphTab]]||d.w[0]).d[0]||'')}–${h((d.w[graphIdxMap[graphTab]]||d.w[0]).d[6]||'')}</div>
-     <button class="btn sec" id="gw_r" style="width:auto;padding:8px 14px">›</button>
+function rowDialog(w,ri){
+  const rows=(w.rows||[]);
+  const row=rows[ri]||{n:''};
+  const ov=document.createElement('div');ov.className='overlay';ov.id='rdov';
+  ov.innerHTML=`<div class="modal"><h1 style="font-size:16px">Строка сотрудника</h1>
+   <label>Имя</label><input id="rd_name" value="${h(row.n||'')}" maxlength="40">
+   <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
+     <button class="btn" id="rd_ok" style="flex:1;min-width:120px">Сохранить</button>
+     <button class="btn sec" id="rd_x" style="flex:1;min-width:100px">Отмена</button>
    </div>
-   <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><span class="sub" style="flex:1">${h(graphSrc||'')}</span><button class="btn sec" id="gw_up" style="width:auto;padding:5px 10px;font-size:12px">🔄 Обновить</button></div>
-   <div style="overflow-x:auto"><table class="gtable">
-    ${gtableHtml(d.w[graphIdxMap[graphTab]]||d.w[0])}
-   </table></div>
-   <div class="sub" style="margin-top:8px">Серым — выходной, жёлтым — отметки (А, о, т, п…), остальное — смены.</div>`
-   :`<div class="soon"><div style="font-size:40px">📅</div><b style="color:var(--text)">${h((GRAPH_TABS.find(t=>t.id===graphTab)||{}).label||'')}</b><div>${graphBusy?'Загрузка…':'Данные не загрузились. Нажмите «Обновить» или проверьте интернет.'}</div></div>`}
-  </div>`;
-  document.querySelectorAll('.gsub').forEach(b=>b.onclick=()=>{if(b.dataset.t===graphTab)return;graphTab=b.dataset.t;graphIdxMap={};loadGraph(false);});
-  const l=q('gw_l'),r=q('gw_r'),u=q('gw_up');
-  if(l)l.onclick=()=>{const w=graphData[graphTab].w;graphIdxMap[graphTab]=(graphIdxMap[graphTab]-1+w.length)%w.length;renderGraph();};
-  if(r)r.onclick=()=>{const w=graphData[graphTab].w;graphIdxMap[graphTab]=(graphIdxMap[graphTab]+1)%w.length;renderGraph();};
-  if(u)u.onclick=()=>loadGraph(true);
+   <button class="btn sec" id="rd_del" style="width:100%;margin-top:8px;color:#ff6b6b;border-color:#ff6b6b">🗑 Удалить строку</button></div>`;
+  document.body.appendChild(ov);
+  const close=()=>ov.remove();
+  q('rd_x').onclick=close;
+  ov.onclick=e=>{if(e.target===ov)close();};
+  q('rd_ok').onclick=()=>{
+    const nm=q('rd_name').value.trim();
+    const arr=(w.rows||[]).slice();
+    arr[ri]=Object.assign({},arr[ri],{n:nm});
+    saveGraphRows(w,arr);close();
+  };
+  q('rd_del').onclick=()=>{
+    const arr=(w.rows||[]).slice();arr.splice(ri,1);
+    saveGraphRows(w,arr);close();toast('Строка удалена');
+  };
+}
+function cellDialog(w,ri,di){
+  const row=(w.rows||[])[ri]||{n:'',c:[]};
+  const val=((row.c||[])[di])||'';
+  const entries=Object.entries((graphComments[ri]||{})[di]||{}).sort((a,b)=>(a[1].ts||0)-(b[1].ts||0));
+  const dayName=['Пн','Вт','Ср','Чт','Пт','Сб','Вс'][di]+' '+((w.d||[])[di]||'')+' '+(w.m||'').toLowerCase();
+  const adm=isAdm();
+  const ov=document.createElement('div');ov.className='overlay';ov.id='cdov';
+  ov.innerHTML=`<div class="modal" style="text-align:left">
+   <h1 style="font-size:16px;margin-bottom:6px">${h(row.n||'—')} · ${h(dayName)}</h1>
+   ${adm?`<label>Смена в ячейке</label><input id="cd_val" value="${h(val)}" maxlength="28" placeholder="07:00-15:30 / вых / А">`
+        :`<div class="sub" style="margin-bottom:4px">Смена: <b style="color:var(--text)">${h(val||'—')}</b></div>`}
+   <label>Комментарии</label>
+   <div style="max-height:180px;overflow:auto" id="cd_list">
+     ${entries.map(e=>{const k=e[0],c=e[1];return `<div class="cmt"><div style="display:flex;justify-content:space-between;align-items:flex-start"><b style="font-size:12px">${h(c.name||'')}</b>${(c.uid===ME.id||adm)?`<span class="cdel" data-k="${h(k)}" style="cursor:pointer;color:var(--muted)">✕</span>`:''}</div><div style="font-size:13px">${h(c.text||'')}</div><div class="sub" style="font-size:10px">${timeShort(c.ts||0)}</div></div>`;}).join('')||'<div class="sub">Пока нет комментариев</div>'}
+   </div>
+   <label>Новый комментарий</label><textarea id="cd_txt" rows="2" maxlength="300" placeholder="Комментарий…"></textarea>
+   <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
+     ${adm?`<button class="btn" id="cd_valok" style="flex:1;min-width:130px">Сохранить смену</button>`:''}
+     <button class="btn" id="cd_add" style="flex:1;min-width:150px">Добавить комментарий</button>
+     <button class="btn sec" id="cd_x">Закрыть</button>
+   </div></div>`;
+  document.body.appendChild(ov);
+  const close=()=>ov.remove();
+  q('cd_x').onclick=close;
+  ov.onclick=e=>{if(e.target===ov)close();};
+  const vk=q('cd_valok');
+  if(vk)vk.onclick=()=>{const v=q('cd_val').value.trim();db.ref('graph/'+graphTab+'/weeks/'+w.key+'/rows/'+ri+'/c/'+di).set(v);close();toast('Смена сохранена');};
+  q('cd_add').onclick=()=>{
+    const txt=q('cd_txt').value.trim();if(!txt)return;
+    db.ref('graph/'+graphTab+'/comments/'+w.key+'/'+ri+'/'+di).push({uid:ME.id,name:ME.name,text:txt,ts:Date.now()});
+    close();toast('Комментарий добавлен');
+  };
+  ov.querySelectorAll('.cdel').forEach(x=>x.onclick=()=>{
+    db.ref('graph/'+graphTab+'/comments/'+w.key+'/'+ri+'/'+di+'/'+x.dataset.k).remove();
+    close();
+  });
 }
 function gtableHtml(w){
-  const now=new Date();
-  const st=weekAbs(w);
-  const todayIdx=w.d.findIndex(dd=>{const dt=new Date(st.getFullYear(),st.getMonth(),Number(dd));return dt.toDateString()===now.toDateString();});
+  const now=new Date();const st=weekAbs(w);
+  const todayIdx=(w.d||[]).findIndex(dd=>{const dt=new Date(st.getFullYear(),st.getMonth(),Number(dd));return dt.toDateString()===now.toDateString();});
   const myNorm=(ME.name||'').toLowerCase().replace(/\s+/g,' ').trim();
   let meIdx=-1,meSurf=-1;
-  w.r.forEach((rw,i)=>{const n=(rw[0]||'').toLowerCase().replace(/\s+/g,' ').trim();if(n===myNorm)meIdx=i;});
-  if(meIdx<0)w.r.forEach((rw,i)=>{if(meSurf<0&&(rw[0]||'').toLowerCase().replace(/\s+/g,' ').trim().split(' ')[0]===myNorm.split(' ')[0])meSurf=i;});
+  (w.rows||[]).forEach((rw,i)=>{const n=(rw.n||'').toLowerCase().replace(/\s+/g,' ').trim();if(n===myNorm)meIdx=i;});
+  if(meIdx<0)(w.rows||[]).forEach((rw,i)=>{if(meSurf<0&&(rw.n||'').toLowerCase().replace(/\s+/g,' ').trim().split(' ')[0]===myNorm.split(' ')[0])meSurf=i;});
   if(meIdx<0)meIdx=meSurf;
-  return `<tr><th></th>${w.d.map((dd,i)=>`<th class="${i===todayIdx?'gtoday':''}">${['Пн','Вт','Ср','Чт','Пт','Сб','Вс'][i]}<br>${h(dd)}</th>`).join('')}</tr>`
-    +w.r.map((rw,i)=>`<tr class="${i===meIdx?'gme':''}"><td class="gname" title="${h(rw[0])}">${h(rw[0])}</td>${[1,2,3,4,5,6,7].map(j=>{const c=rw[j]||'';return `<td class="${gcls(c)}">${h(c)}</td>`;}).join('')}</tr>`).join('');
+  return `<tr><th class="gname"></th>${(w.d||[]).map((dd,i)=>`<th class="${i===todayIdx?'gtoday':''}">${['Пн','Вт','Ср','Чт','Пт','Сб','Вс'][i]}<br>${h(dd)}</th>`).join('')}</tr>`
+   +(w.rows||[]).map((rw,ri)=>{
+     const cms=graphComments[ri]||{};
+     return `<tr class="${ri===meIdx?'gme':''}"><td class="gname gnamebtn" data-ri="${ri}">${h(rw.n||'')}</td>${[0,1,2,3,4,5,6].map(di=>{
+       const c=(rw.c||[])[di]||'';const nl=Object.keys(cms[di]||{}).length;
+       return `<td class="${gcls(c)}" data-ri="${ri}" data-di="${di}">${h(c)}${nl?'<span class="cmark">💬</span>':''}</td>`;}).join('')}</tr>`;}).join('');
+}
+
+function renderGraph(){
+  if(curView!=='graph'||inChat||!q('main'))return;
+  const ws=curWeeks();
+  const w=ws.length?curWeek():null;
+  const adm=isAdm();
+  q('main').innerHTML=`<div class="list">
+   <div class="gsubtabs">${GRAPH_TABS.map(t=>`<button class="gsub ${t.id===graphTab?'on':''}" data-t="${t.id}">${h(t.label)}</button>`).join('')}</div>
+   ${w?`
+   <div style="display:flex;align-items:center;gap:8px;margin:2px 0 10px">
+     <button class="btn sec" id="gw_l" style="width:auto;padding:8px 14px">‹</button>
+     <div style="flex:1;text-align:center;font-weight:600">${h(w.m||'')} ${h((w.d||[])[0]||'')}–${h((w.d||[])[6]||'')}</div>
+     <button class="btn sec" id="gw_r" style="width:auto;padding:8px 14px">›</button>
+   </div>
+   ${adm?`<div style="display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap">
+      <button class="btn sec" id="gw_aw" style="width:auto;padding:5px 10px;font-size:12px">➕ Неделя</button>
+      <button class="btn sec" id="gw_dw" style="width:auto;padding:5px 10px;font-size:12px">🗑 Неделя</button>
+      <button class="btn sec" id="gw_ar" style="width:auto;padding:5px 10px;font-size:12px">＋ Сотрудник</button>
+    </div>`:''}
+   <div style="overflow-x:auto"><table class="gtable">
+    ${gtableHtml(w)}
+   </table></div>
+   <div class="sub" style="margin-top:8px">Нажмите на ячейку: там смена и комментарии — написать может любой. Редактирует график управляющий.</div>`
+   :`<div class="soon"><div style="font-size:40px">📅</div><b style="color:var(--text)">${h((GRAPH_TABS.find(t=>t.id===graphTab)||{}).label||'')}</b><div>${graphTab==='arh'?'Архив пока пуст.':'График пока пуст.'}</div>${adm?'<button class="btn" id="gw_aw" style="margin-top:12px;width:auto;padding:8px 14px">➕ Новая неделя</button>':''}</div>`}
+  </div>`;
+  document.querySelectorAll('.gsub').forEach(b=>b.onclick=()=>{if(b.dataset.t===graphTab)return;graphTab=b.dataset.t;graphIdxMap={};graphComments={};graphComKey='';renderGraph();});
+  const l=q('gw_l'),r=q('gw_r');
+  if(l)l.onclick=()=>{const i=graphIdxMap[graphTab];if(i>0){graphIdxMap[graphTab]=i-1;renderGraph();}};
+  if(r)r.onclick=()=>{if(graphIdxMap[graphTab]<ws.length-1){graphIdxMap[graphTab]++;renderGraph();}};
+  const aw=q('gw_aw');if(aw)aw.onclick=addGraphWeek;
+  const dw=q('gw_dw');
+  if(dw)dw.onclick=()=>{askDialog({title:'Удалить неделю?',text:'Неделя и комментарии к её ячейкам будут удалены для всех.'},[{label:'Удалить',danger:true,fn:()=>{db.ref('graph/'+graphTab+'/weeks/'+w.key).remove();}},{label:'Отмена',fn:()=>{}}]);};
+  const ar=q('gw_ar');if(ar)ar.onclick=()=>{const rows=(w.rows||[]).slice();rows.push({n:'Новый сотрудник',c:['','','','','','','']});saveGraphRows(w,rows);};
+  q('main').querySelectorAll('td[data-di]').forEach(td=>td.onclick=()=>cellDialog(w,+td.dataset.ri,+td.dataset.di));
+  q('main').querySelectorAll('td.gnamebtn').forEach(td=>td.onclick=()=>{if(isAdm())rowDialog(w,+td.dataset.ri);});
+  const ck=graphTab+'/'+(w?w.key:'');
+  if(graphComKey!==ck){
+    if(graphComRef){graphComRef.off();graphComRef=null;}
+    graphComKey=ck;graphComments={};
+    if(w){
+      graphComRef=db.ref('graph/'+graphTab+'/comments/'+w.key);
+      graphComRef.on('value',s=>{graphComments=s.val()||{};if(curView==='graph')renderGraph();});
+    }
+  }
 }
 
 function showView(v){
@@ -1085,7 +1153,7 @@ function showView(v){
   if(v==='chat'){inChat=false;renderChatList();}
   else if(v==='profiles'){renderProfilesList();}
   else if(v==='profile'){renderProfileTab();}
-  else if(v==='graph'){loadGraph(false);}
+  else if(v==='graph'){renderGraph();}
   else if(v==='kb'){q('main').innerHTML='<div class="soon"><div style="font-size:40px">📚</div><b style="color:var(--text)">База знаний</b><div>Здесь появятся инструкции, рецепты и стандарты кофейни.</div><i>Добавим в следующей версии</i></div>';}
   else{q('main').innerHTML='<div class="soon"><div style="font-size:40px">🗓️</div><b style="color:var(--text)">Планы</b><div>Смены, задачи и напоминания команды.</div><i>Добавим в следующей версии</i></div>';}
 }
@@ -1665,11 +1733,14 @@ function doResetTeam(){
 }
 
 function resetTeam(){
-  try{db.ref('team').remove();db.ref('channels').remove();db.ref('profiles').remove();db.ref('chat').remove();db.ref('push_last').remove();db.ref('push_subs').remove();}catch(e){}
+  try{db.ref('team').remove();db.ref('channels').remove();db.ref('profiles').remove();db.ref('chat').remove();db.ref('push_last').remove();db.ref('push_subs').remove();db.ref('graph').remove();}catch(e){}
   localStorage.removeItem('gk_uid');
   if(profRef){profRef.off();profRef=null;}
   if(chanRef){chanRef.off();chanRef=null;}
   if(chatRef){chatRef.off();chatRef=null;}
+  if(graphRef){graphRef.off();graphRef=null;}
+  if(graphComRef){graphComRef.off();graphComRef=null;}
+  graphData={};graphComments={};graphComKey='';
   for(const k in lastRefs){try{lastRefs[k].off();}catch(e){}}
   clearInterval(hb);clearInterval(tick);
   ME=null;TEAM=null;profiles={};channels={};lastMsgs={};lastRefs={};inChat=false;
