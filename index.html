@@ -182,6 +182,16 @@ function sha(t){return crypto.subtle.digest('SHA-256',new TextEncoder().encode(t
 function color(n){let x=7;for(const c of String(n))x=(x*31+c.charCodeAt(0))>>>0;return 'hsl('+(x%360)+',45%,62%)'}
 function av(n){const p=String(n||'').trim().split(/\s+/);return (((p[0]||'')[0]||'?')+'').toUpperCase()+(((p[1]||'')[0]||'')+'').toUpperCase()}
 function newId(){return 'p'+Date.now().toString(36)+Math.random().toString(36).slice(2,7)}
+function normPhone(s){
+  const d=String(s||'').replace(/\D/g,'');
+  if(d.length===11&&(d[0]==='7'||d[0]==='8'))return '8'+d.slice(1);
+  if(d.length===10)return '8'+d;
+  return d;
+}
+function fmtPhone(s){
+  const d=normPhone(s);
+  return (d.length===11&&d[0]==='8')?d.replace(/^8(\d{3})(\d{3})(\d{2})(\d{2})$/,'8 $1 $2-$3-$4'):String(s||'');
+}
 function toast(m){const t=q('toast');t.textContent=m;t.classList.add('show');clearTimeout(t._x);t._x=setTimeout(()=>t.classList.remove('show'),2600)}
 function extractJson(s){const a=s.indexOf('{'),b=s.lastIndexOf('}');if(a<0||b<0)throw new Error('Не вижу конфигурацию');return s.slice(a,b+1)}
 function isAdm(){return !!ME&&ME.role==='Управляющий'}
@@ -799,8 +809,8 @@ function showRegForm(){
   <div class="err" id="r_e"></div><button class="btn" id="r_ok">Создать профиль</button>`;
   q('r_ok').onclick=async()=>{
     const nm=q('r_nm').value.trim();
-    const ph=q('r_ph').value.trim();
-    const pd=ph.replace(/\D/g,'');
+    const ph=normPhone(q('r_ph').value);
+    const pd=ph;
     const pn=q('r_pn').value,pn2=q('r_pn2').value;
     const e=q('r_e');
     if(nm.length<2){e.textContent='Имя минимум 2 символа';return;}
@@ -825,21 +835,35 @@ function showProfiles(){
     profiles=snap.val()||{};
     const l=q('plist');if(!l)return;
     l.innerHTML=Object.entries(profiles).sort((a,b)=>a[1].name.localeCompare(b[1].name,'ru')).map(([id,p])=>
-      `<button class="pbtn" data-id="${id}"><span class="avatar" style="background:${color(p.name)}">${h(av(p.name))}</span><span>${h(p.name)}<br><span class="rl">${h(p.role||'')}</span>${p.phone?`<span class="rl">📞 ${h(p.phone)}</span><br>`:''}</span></button>`).join('');
+      `<button class="pbtn" data-id="${id}"><span class="avatar" style="background:${color(p.name)}">${h(av(p.name))}</span><span>${h(p.name)}<br><span class="rl">${h(p.role||'')}</span>${p.phone?`<span class="rl">📞 ${h(fmtPhone(p.phone))}</span><br>`:''}</span></button>`).join('');
     l.querySelectorAll('.pbtn').forEach(b=>b.onclick=()=>pinStep(b.dataset.id));
   });
 }
 
 function pinStep(pid){
   const box=q('pinstep');const p=profiles[pid]||{};
-  box.innerHTML=`<label>PIN для ${h(p.name||'')}</label><input id="pn2" type="password" inputmode="numeric" maxlength="6"><div class="err" id="e2"></div><button class="btn" id="b2">Войти</button>`;
+  box.innerHTML=`<label>PIN для ${h(p.name||'')}</label><input id="pn2" type="password" inputmode="numeric" maxlength="6"><div class="err" id="e2"></div><button class="btn" id="b2">Войти</button><button class="btn sec" id="b2f">Забыли PIN? Войти по телефону</button>`;
   q('b2').onclick=async()=>{
     const x=await sha(q('pn2').value);
     if(x===(p.pinHash||'')){localStorage.setItem('gk_uid',pid);ME=Object.assign({id:pid},p);enter();}
     else q('e2').textContent='Неверный PIN';
   };
   q('pn2').onkeydown=ev=>{if(ev.key==='Enter')q('b2').click()};
+  q('b2f').onclick=()=>pinPhoneStep(pid);
   q('pn2').focus();
+}
+
+function pinPhoneStep(pid){
+  const box=q('pinstep');const p=profiles[pid]||{};
+  box.innerHTML=`<label>Телефон для ${h(p.name||'')}</label><input id="pnph" inputmode="tel" maxlength="20" placeholder="8 ... или +7 ..."><div class="err" id="e3"></div><button class="btn" id="b3">Войти</button><button class="btn sec" id="b3b">Назад к PIN</button>`;
+  q('b3').onclick=()=>{
+    if(!p.phone){q('e3').textContent='У этого сотрудника не указан телефон — обратитесь к управляющему';return;}
+    if(normPhone(q('pnph').value)===normPhone(p.phone)){localStorage.setItem('gk_uid',pid);ME=Object.assign({id:pid},p);enter();}
+    else q('e3').textContent='Телефон не совпадает';
+  };
+  q('pnph').onkeydown=ev=>{if(ev.key==='Enter')q('b3').click()};
+  q('b3b').onclick=()=>pinStep(pid);
+  q('pnph').focus();
 }
 
 function enter(){
@@ -942,7 +966,7 @@ function syncListeners(){
   for(const cid in channels){
     if(!chatVisible(cid))continue;
     if(lastRefs[cid])continue;
-    lastRefs[cid]=db.ref('chat/'+cid).limitToLast(1);
+    lastRefs[cid]=db.ref('chat/'+cid).limitToLast(200);
     lastRefs[cid].on('value',s=>{
       const v=s.val()||{};let best=null;
       for(const k in v){const m=v[k];if(m&&m.ts&&(!best||m.ts>best.ts))best=Object.assign({},m,{mid:k});}
@@ -992,10 +1016,7 @@ function clearChatMenu(cid){
   if(isAdm()){
     opts.push({label:'🧽 Очистить у всех',danger:true,fn:()=>{
       db.ref('channels/'+cid+'/clearedAt').set(firebase.database.ServerValue.TIMESTAMP).catch(()=>{});
-      const up={};
-      for(const k in msgs)up[k]=null;
-      const lm=lastMsgs[cid];if(lm&&lm.mid)up[lm.mid]=null;
-      db.ref('chat/'+cid).update(up).catch(()=>{});
+      db.ref('chat/'+cid).remove().catch(()=>{});
       lastMsgs[cid]=null;
       if(inChat&&curCid===cid){msgs={};lastDay='';const b=q('msgs');if(b)b.innerHTML='';}
       renderChatList();
@@ -1079,17 +1100,8 @@ function updMsgEl(key,m){
 
 function rebuildBox(){
   const box=q('msgs');if(!box)return;
-  const keep=Object.entries(msgs).filter(([k,m])=>m&&m.ts&&m.ts>=srvClearTs).sort((a,b)=>a[1].ts-b[1].ts);
-  msgs={};lastDay='';box.innerHTML='';
-  for(const [k,m] of keep){
-    if(hiddenSet(curCid).has(k))continue;
-    if(m.ts<localClearTs(curCid))continue;
-    msgs[k]=m;
-    const ds=new Date(m.ts).toLocaleDateString('ru-RU',{day:'numeric',month:'long'});
-    if(ds!==lastDay){box.insertAdjacentHTML('beforeend','<div class="day">'+ds+'</div>');lastDay=ds;}
-    box.insertAdjacentHTML('beforeend',msgHtml(k,m));
-  }
-  box.scrollTop=box.scrollHeight;
+  for(const k in msgs){const m=msgs[k];if(!m||!m.ts||m.ts<srvClearTs||m.ts<localClearTs(curCid)||hiddenSet(curCid).has(k))delete msgs[k];}
+  renderMsgsFromCache(box);
 }
 
 function bindChat(){
@@ -1098,10 +1110,14 @@ function bindChat(){
   srvClearTs=(channels[curCid]||{}).clearedAt||0;
   chatRef=db.ref('chat/'+curCid).limitToLast(200);
   chatRef.on('child_added',s=>{
+    if(s.key==='clearedAt'){const v=s.val()||0;if(v>srvClearTs){srvClearTs=v;rebuildBox();}return;}
     const b=q('msgs');if(!b)return;
     addMsg(b,s.key,s.val());
   });
-  chatRef.on('child_changed',s=>{updMsgEl(s.key,s.val());});
+  chatRef.on('child_changed',s=>{
+    if(s.key==='clearedAt'){const v=s.val()||0;if(v>srvClearTs){srvClearTs=v;rebuildBox();}return;}
+    updMsgEl(s.key,s.val());
+  });
 }
 
 function addMsg(box,key,m){
@@ -1111,13 +1127,20 @@ function addMsg(box,key,m){
   if(srvClearTs&&m.ts<srvClearTs)return;
   if(hiddenSet(curCid).has(key))return;
   msgs[key]=m;
-  const d=m.ts?new Date(m.ts):null;
-  if(d){
-    const ds=d.toLocaleDateString('ru-RU',{day:'numeric',month:'long'});
-    if(ds!==lastDay){box.insertAdjacentHTML('beforeend','<div class="day">'+ds+'</div>');lastDay=ds;}
+  renderMsgsFromCache(box);
+}
+
+function renderMsgsFromCache(box){
+  const atBottom=box.scrollHeight-box.scrollTop-box.clientHeight<90;
+  const list=Object.entries(msgs).filter(([k,m])=>m&&m.ts).sort((a,b)=>a[1].ts-b[1].ts);
+  let html='',ld='';
+  for(const [k,m] of list){
+    const ds=new Date(m.ts).toLocaleDateString('ru-RU',{day:'numeric',month:'long'});
+    if(ds!==ld){html+='<div class="day">'+ds+'</div>';ld=ds;}
+    html+=msgHtml(k,m);
   }
-  box.insertAdjacentHTML('beforeend',msgHtml(key,m));
-  box.scrollTop=box.scrollHeight;
+  box.innerHTML=html;lastDay=ld;
+  if(atBottom)box.scrollTop=box.scrollHeight;
 }
 
 function send(){
@@ -1207,7 +1230,7 @@ function renderProfilesList(){
    ${isAdm()?'<button class="btn sec" id="addp" style="margin:2px 0 12px">＋ Добавить сотрудника</button>':''}
    ${items.map(([id,p])=>{
      const on=now-(p.lastSeen||0)<120000;
-     return `<div class="row" data-id="${id}" style="cursor:pointer"><span class="dot ${on?'on':''}"></span>${avaImg(p)}<span class="info"><span class="nm">${h(p.name)}${isAdm()&&id!==ME.id?' <span class="iconbtn delp" data-id="'+id+'">✕</span>':''}</span><br><span class="rl">${h(p.role||'')}</span>${p.phone?`<span class="rl">📞 ${h(p.phone)}</span><br>`:''}<br><span class="ls">${on?'в сети':p.lastSeen?'был(а) '+rel(p.lastSeen):''}</span></span>${id!==ME.id?'<span class="iconbtn dm" data-id="'+id+'" title="Написать">✉</span>':''}</div>`;
+     return `<div class="row" data-id="${id}" style="cursor:pointer"><span class="dot ${on?'on':''}"></span>${avaImg(p)}<span class="info"><span class="nm">${h(p.name)}${isAdm()&&id!==ME.id?' <span class="iconbtn delp" data-id="'+id+'">✕</span>':''}</span><br><span class="rl">${h(p.role||'')}</span>${p.phone?`<span class="rl">📞 ${h(fmtPhone(p.phone))}</span><br>`:''}<br><span class="ls">${on?'в сети':p.lastSeen?'был(а) '+rel(p.lastSeen):''}</span></span>${id!==ME.id?'<span class="iconbtn dm" data-id="'+id+'" title="Написать">✉</span>':''}</div>`;
    }).join('')||'<div class="sub">Пока никого</div>'}
   </div>`;
   const ap=q('addp');if(ap)ap.onclick=modalAddProfile;
@@ -1334,8 +1357,8 @@ function renderProfileTab(){
     const nm=q('pf_nm').value.trim();
     if(nm.length<2){e.textContent='Имя минимум 2 символа';return;}
     const by=q('pf_by').value;
-    const pv=q('pf_ph').value.trim();
-    const pd=pv.replace(/\D/g,'');
+    const pv=normPhone(q('pf_ph').value);
+    const pd=pv;
     if(pd&&(pd.length<10||pd.length>15)){e.textContent='Телефон: 10–15 цифр';return;}
     const upd={name:nm,birth:by?Number(by):null,photo:pf.photo||null,pushOn:pf.pushOn===false?false:null};
     if(pv)upd.phone=pv;
