@@ -118,6 +118,11 @@ nav.tabs .ico{font-size:20px;line-height:1}
 .pbtn input[type=checkbox]{width:auto;accent-color:var(--accent);margin:0}
 .dm{color:var(--accent)}
 .row .dm{font-size:18px;padding:8px}
+.schedbar{padding:6px 10px 2px;flex:0 0 auto}
+.schedrow{display:flex;align-items:center;gap:8px;background:rgba(64,132,158,.12);border:1px solid var(--line);border-radius:10px;padding:6px 10px;margin-bottom:6px;font-size:13px}
+.schedrow .sc-t{color:var(--accent);white-space:nowrap}
+.schedrow .sc-x{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.schedrow .iconbtn{font-size:16px;padding:2px 6px}
 </style>
 </head>
 <body>
@@ -132,7 +137,7 @@ const app=document.getElementById('app');
 const q=id=>document.getElementById(id);
 const ROLES=['Бариста','Старший смены','Пекарь','Кондитер','Управляющий','Сотрудник'];
 let db=null,ME=null,TEAM=null,profiles={},channels={},curCid='general',curView='chat',chatRef=null,profRef=null,chanRef=null,hb=null,tick=null;
-let msgs={},lastDay='',lastMsgs={},lastRefs={},inChat=false,pfDirty=false,srvClearTs=0;
+let msgs={},lastDay='',lastMsgs={},lastRefs={},inChat=false,pfDirty=false,srvClearTs=0,cleaPrev={},sched={},schedRef=null,schedTimer=null;
 function localClearTs(cid){const v=localStorage.getItem('gk_clear_'+cid);return v?Number(v):0;}
 function hiddenSet(cid){try{const a=JSON.parse(localStorage.getItem('gk_hidden_'+cid)||'[]');return Array.isArray(a)?new Set(a):new Set();}catch(e){return new Set();}}
 function hideLocal(cid,mid){const s=hiddenSet(cid);if(s.has(mid))return;s.add(mid);try{localStorage.setItem('gk_hidden_'+cid,JSON.stringify(Array.from(s)))}catch(e){}}
@@ -144,7 +149,8 @@ function chatAvatar(cid,size){const c=channels[cid]||{};size=size||46;if(c.type=
 function subTitle(cid){const c=channels[cid]||{};if(c.type==='dm')return 'личный чат';if(c.members)return 'участников: '+Object.keys(c.members).length;return 'вся команда ('+Object.keys(profiles).length+')';}
 function prevText(cid){
   const m=lastMsgs[cid];
-  if(!m)return 'Нет сообщений';
+  const cl=(channels[cid]||{}).clearedAt||0;
+  if(!m||m.ts<=cl)return 'Нет сообщений';
   if(m.deleted)return 'сообщение удалено';
   const md=m.media;
   let body='';
@@ -845,8 +851,18 @@ function enter(){
   profRef=db.ref('profiles');
   profRef.on('value',s=>{profiles=s.val()||{};updHeader();if(curView==='profiles')renderProfilesList();});
   chanRef=db.ref('channels');
-  chanRef.on('value',s=>{channels=s.val()||{};syncListeners();if(!channels[curCid])curCid='general';refreshChecks();if(curView==='chat')renderChatList();if(curView==='profiles')renderProfilesList();if(curView==='profile'&&!pfDirty)renderProfileTab();});
+  chanRef.on('value',s=>{channels=s.val()||{};
+    for(const cid in channels){const cl=channels[cid].clearedAt||0;if((cleaPrev[cid]||0)!==cl){cleaPrev[cid]=cl;if(cid===curCid&&inChat){srvClearTs=cl;rebuildBox();}}}
+    syncListeners();
+    if(!channels[curCid])curCid='general';
+    refreshChecks();
+    if(curView==='chat')renderChatList();if(curView==='profiles')renderProfilesList();if(curView==='profile'&&!pfDirty)renderProfileTab();});
   tick=setInterval(updHeader,30000);
+  schedRef=db.ref('scheduled');
+  schedRef.on('value',s=>{sched=s.val()||{};if(inChat)renderSchedBar();});
+  if(schedTimer)clearInterval(schedTimer);
+  schedTimer=setInterval(tickSched,30000);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)tickSched();});
   renderShell();
   showView('chat');
   initPush();
@@ -889,12 +905,13 @@ function showView(v){
 function renderChatView(){
   q('main').innerHTML=`<div class="chathead"><button class="iconbtn" id="bk" title="К списку чатов">‹</button><span id="chav"></span><span class="chinfo"><span class="chnm" id="chnm"></span><span class="chsub" id="chsub"></span></span><button class="iconbtn" id="clr" title="Очистить чат">🧹</button></div>
   <div id="msgs"></div>
-  <div class="bar"><button id="att" class="sub" title="Прикрепить">📎</button><input id="txt" placeholder="Сообщение..." maxlength="2000"><button id="mic" class="sub" title="Голосовое">🎤</button><button id="send">➤</button></div><div class="uplst" id="uplst"></div>`;
+  <div class="bar"><button id="att" class="sub" title="Прикрепить">📎</button><input id="txt" placeholder="Сообщение..." maxlength="2000"><button id="mic" class="sub" title="Голосовое">🎤</button><button id="sch" class="sub" title="Отложенное">⏰</button><button id="send">➤</button></div><div class="uplst" id="uplst"></div><div id="schedbar"></div>`;
   q('chav').innerHTML=chatAvatar(curCid,36);
   q('chnm').textContent=chatTitle(curCid);
   q('chsub').textContent=subTitle(curCid);
   q('bk').onclick=()=>{inChat=false;if(chatRef){chatRef.off();chatRef=null;}renderChatList();};
   q('clr').onclick=()=>clearChatMenu(curCid);
+  q('sch').onclick=schedModal;
   q('send').onclick=send;
   q('att').onclick=attachMenu;
   q('mic').onclick=toggleVoiceRec;
@@ -943,11 +960,13 @@ function renderChatList(){
    ${isAdm()?'<button class="btn sec" id="newg" style="margin:2px 0 12px">＋ Новая группа</button>':''}
    ${cids.map(cid=>{
      const lm=lastMsgs[cid];
+     const cl=(channels[cid]||{}).clearedAt||0;
+     const show=lm&&lm.ts>cl;
      const rd=(channels[cid]||{}).read||{};
      const myRead=rd[myId]||0;
-     const un=lm&&lm.uid!==myId&&lm.ts>myRead;
-     const dt=lm?timeShort(lm.ts):'';
-     const chk=lm&&lm.uid===myId?readCheck(cid,lm):'';
+     const un=show&&lm.uid!==myId&&lm.ts>myRead;
+     const dt=show?timeShort(lm.ts):'';
+     const chk=show&&lm.uid===myId?readCheck(cid,lm):'';
      return `<div class="chatrow ${un?'unread':''}" data-c="${cid}">${chatAvatar(cid)}<span class="cl-info"><span class="cl-nm">${h(chatTitle(cid))}</span><span class="cl-prev">${h(prevText(cid))}</span></span><span class="cl-side"><span class="cl-tm">${dt}</span><span class="cl-chk">${chk}</span></span></div>`;
    }).join('')||'<div class="sub" style="padding:20px">Пока нет чатов</div>'}
   </div>`;
@@ -972,7 +991,7 @@ function clearChatMenu(cid){
   }}];
   if(isAdm()){
     opts.push({label:'🧽 Очистить у всех',danger:true,fn:()=>{
-      db.ref('chat/'+cid+'/clearedAt').set(firebase.database.ServerValue.TIMESTAMP).catch(()=>{});
+      db.ref('channels/'+cid+'/clearedAt').set(firebase.database.ServerValue.TIMESTAMP).catch(()=>{});
       const up={};
       for(const k in msgs)up[k]=null;
       const lm=lastMsgs[cid];if(lm&&lm.mid)up[lm.mid]=null;
@@ -1076,17 +1095,13 @@ function rebuildBox(){
 function bindChat(){
   if(chatRef)chatRef.off();
   const box=q('msgs');if(!box)return;
-  srvClearTs=0;
+  srvClearTs=(channels[curCid]||{}).clearedAt||0;
   chatRef=db.ref('chat/'+curCid).limitToLast(200);
   chatRef.on('child_added',s=>{
-    if(s.key==='clearedAt'){srvClearTs=s.val()||0;rebuildBox();return;}
     const b=q('msgs');if(!b)return;
     addMsg(b,s.key,s.val());
   });
-  chatRef.on('child_changed',s=>{
-    if(s.key==='clearedAt'){srvClearTs=s.val()||0;rebuildBox();return;}
-    updMsgEl(s.key,s.val());
-  });
+  chatRef.on('child_changed',s=>{updMsgEl(s.key,s.val());});
 }
 
 function addMsg(box,key,m){
@@ -1113,6 +1128,76 @@ function send(){
   db.ref('chat/'+curCid).push().set(msg)
     .then(()=>{updPushLast(curCid,msg);firePush(curCid,msg);})
     .catch(e=>{toast('Не отправилось: '+e.message);i.value=t;});
+}
+
+function schedModal(){
+  const inp=q('txt');
+  const txt=inp?(inp.value||'').trim():'';
+  if(!txt){toast('Введите текст и нажмите ⏰');return;}
+  const d=new Date(Date.now()+3600000);
+  const pad=n=>String(n).padStart(2,'0');
+  const def=d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())+'T'+pad(d.getHours())+':'+pad(d.getMinutes());
+  const ov=document.createElement('div');ov.className='overlay';
+  ov.innerHTML=`<div class="modal"><h1 style="font-size:18px">Отложенное сообщение</h1>
+  <div class="sub" style="text-align:left;white-space:pre-wrap;margin:0 0 10px">${h(txt).slice(0,200)}</div>
+  <label>Отправить в</label><input id="sc_t" type="datetime-local" value="${def}">
+  <div class="err" id="sc_e"></div>
+  <button class="btn" id="sc_ok">Запланировать</button><button class="btn sec" id="sc_x">Отмена</button></div>`;
+  document.body.appendChild(ov);
+  ov.onclick=e=>{if(e.target===ov)ov.remove()};
+  ov.querySelector('#sc_x').onclick=()=>ov.remove();
+  ov.querySelector('#sc_ok').onclick=async()=>{
+    const v=ov.querySelector('#sc_t').value;
+    const err=ov.querySelector('#sc_e');
+    const t=v?new Date(v):null;
+    if(!t||isNaN(t.getTime())){err.textContent='Укажите дату и время';return;}
+    if(t.getTime()<Date.now()+60000){err.textContent='Время должно быть в будущем (минимум через минуту)';return;}
+    try{
+      const sid=newId();
+      await db.ref('scheduled/'+curCid+'/'+sid).set({uid:ME.id,name:ME.name,text:txt.slice(0,2000),ts:t.getTime(),cid:curCid});
+      ov.remove();
+      if(inp){inp.value='';inp.focus();}
+      toast('Отправится '+t.toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}));
+    }catch(e){err.textContent='Ошибка: '+e.message;}
+  };
+}
+
+function tickSched(){
+  if(!db||!ME)return;
+  const now=Date.now();
+  for(const cid in sched){
+    for(const id in sched[cid]){
+      const s=sched[cid][id];
+      if(!s||!s.ts||s.ts>now)continue;
+      (function(cid,id,s){
+        db.ref('scheduled/'+cid+'/'+id).transaction(cur=>{
+          if(cur===null||cur===undefined)return undefined;
+          return null;
+        }).then(res=>{
+          if(!res.committed)return;
+          const msg={uid:s.uid,name:s.name,text:String(s.text||'').slice(0,2000),ts:firebase.database.ServerValue.TIMESTAMP};
+          db.ref('chat/'+cid).push().set(msg).then(()=>{
+            updPushLast(cid,{name:s.name,text:s.text});firePush(cid,{name:s.name,text:s.text});
+          }).catch(e=>{});
+        }).catch(e=>{});
+      })(cid,id,s);
+    }
+  }
+}
+
+function renderSchedBar(){
+  const el=q('schedbar');if(!el)return;
+  const mine=[];
+  const list=sched[curCid]||{};
+  for(const id in list){const s=list[id];if(s&&s.uid===ME.id)mine.push([id,s]);}
+  mine.sort((a,b)=>a[1].ts-b[1].ts);
+  el.innerHTML=mine.length?`<div class="schedbar">${mine.map(([id,s])=>`<div class="schedrow"><span class="sc-t">⏰ ${new Date(s.ts).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</span><span class="sc-x">${h(s.text)}</span><span class="iconbtn" data-s="${id}" title="Отменить">✕</span></div>`).join('')}</div>`:'';
+  el.querySelectorAll('.iconbtn[data-s]').forEach(b=>b.onclick=()=>cancelSched(b.dataset.s));
+}
+
+function cancelSched(id){
+  const s=(sched[curCid]||{})[id];if(!s||s.uid!==ME.id)return;
+  db.ref('scheduled/'+curCid+'/'+id).remove().then(()=>toast('Отменено')).catch(e=>toast('Ошибка: '+e.message));
 }
 
 function renderProfilesList(){
