@@ -130,6 +130,32 @@ nav.tabs .ico{font-size:20px;line-height:1}
 .cl-side{display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex:0 0 auto}
 .cl-tm{font-size:11px;color:var(--muted)}
 .cl-chk{font-size:11px;color:var(--accent);min-height:13px}
+.navbdg.red{background:#ff4d4f}
+.navbdg.grn{background:#2fb6a3;top:auto;bottom:2px}
+.cl-uc.grn{background:#2fb6a3}
+.drawerov{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:70}
+.drawer{position:absolute;left:0;top:0;bottom:0;width:min(320px,82vw);background:var(--panel);border-right:1px solid var(--line);padding:14px 10px;overflow-y:auto;box-shadow:8px 0 30px rgba(0,0,0,.35)}
+.drwhead{font-weight:700;font-size:17px;color:var(--text);padding:4px 10px 12px}
+.drwrow{display:flex;align-items:center;gap:10px;padding:12px 10px;border-radius:12px;cursor:pointer;color:var(--text);font-size:15px;user-select:none}
+.drwrow:active{background:var(--panel2)}
+.drwrow .dico{font-size:20px}
+.drhint{margin-left:auto;font-size:10px;color:var(--muted)}
+.taskcard{background:var(--panel2);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px;cursor:pointer}
+.taskcard:active{filter:brightness(1.08)}
+.trow1{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.tname{font-weight:700;color:var(--text);font-size:15px}
+.trow2{display:flex;gap:8px;align-items:center;margin-top:4px;flex-wrap:wrap}
+.tpill{font-size:11px;color:var(--muted)}
+.tpill.late{color:#ff6b6b;font-weight:700}
+.tpill.done{color:#2fb6a3}
+.tprev{font-size:12px;color:var(--muted);margin-top:4px;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.fab{position:fixed;right:16px;bottom:calc(70px + env(safe-area-inset-bottom));width:54px;height:54px;border-radius:50%;background:var(--accent);color:#06231e;font-size:26px;border:0;box-shadow:0 6px 18px rgba(0,0,0,.45);cursor:pointer;z-index:40}
+.pgr{display:flex;flex-wrap:wrap;gap:6px}
+.pchip{display:flex;align-items:center;gap:5px;background:var(--panel2);border:1px solid var(--line);border-radius:16px;padding:4px 10px;color:var(--text);font-size:12px;cursor:pointer}
+.pchip.on{background:var(--accent);color:#06231e;border-color:var(--accent)}
+.qghost{position:fixed;z-index:90;pointer-events:none;display:flex;flex-direction:column;gap:3px;align-items:center;font-size:12px;color:var(--accent);background:var(--panel);border:1px solid var(--accent);border-radius:12px;padding:8px 12px;box-shadow:0 8px 24px rgba(0,0,0,.5);opacity:.92;min-width:64px;text-align:center}
+.qghost .ico{font-size:20px;line-height:1}
+.qins{width:3px;border-radius:2px;background:var(--accent);align-self:center;min-height:40px;margin-top:8px}
 .cl-uc{background:var(--accent);color:#fff;font-size:11px;font-weight:700;border-radius:10px;padding:1px 7px;min-width:20px;text-align:center}
 .tabs button{position:relative}
 .navbdg{position:absolute;top:3px;right:16px;min-width:16px;height:16px;border-radius:9px;background:#ff4d4f;color:#fff;font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center;padding:0 4px;pointer-events:none;z-index:2}
@@ -924,6 +950,9 @@ function enter(){
   schedTimer=setInterval(tickSched,30000);
   graphRef=db.ref('graph');
   graphRef.on('value',s=>{const v=s.val()||{};graphData={};for(const t of GRAPH_TABS){graphData[t.id]={w:gsortWeeks(v[t.id]&&v[t.id].weeks)};}if(curView==='graph')renderGraph();});
+  tasksRef=db.ref('tasks');
+  tasksRef.on('value',s=>{tasks=s.val()||{};syncTaskListeners();recountTasks();if(curView==='tasks'&&!inTask)renderTasks();});
+  taskSchedTimer=setInterval(tickTasks,30000);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)tickSched();});
   renderShell();
   showView('chat');
@@ -943,28 +972,15 @@ function renderShell(){
     <header class="top"><span class="logo">☕ Океан</span><span class="online" id="online"></span>
       <span class="iconbtn" id="bellbtn" style="display:none;cursor:pointer">🔔</span></header>
     <main id="main"></main>
-    <nav class="tabs">
-      <button data-v="chat" class="act"><span class="ico">💬</span>Чаты<span class="navbdg" id="chatbdg" style="display:none"></span></button>
-      <button data-v="profiles"><span class="ico">👥</span>Сотрудники</button>
-      <button data-v="kb"><span class="ico">📚</span>Знания</button>
-      <button data-v="plans"><span class="ico">🗓️</span>Планы</button>
-      <button data-v="graph"><span class="ico">📅</span>График</button>
-      <button id="matrixbtn"><span class="ico">📊</span>Матрица</button>
-      <button data-v="profile"><span class="ico">👤</span>Профиль</button>
-    </nav></div>`;
+    <nav class="tabs">${['menu'].concat(qOrder()).concat(['profile']).map(navBtnHtml).join('')}</nav></div>`;
   updChatBadge();
-  const mb=q('matrixbtn');if(mb)mb.onclick=()=>{inChat=false;window.open('https://danilbatinow.github.io/garden-matritsa/','_blank');};
-  document.querySelectorAll('nav.tabs button').forEach(b=>{if(b.id==='matrixbtn')return;b.onclick=()=>{inChat=false;showView(b.dataset.v);};});
+  const nb=q('menubtn');if(nb)nb.onclick=()=>{if(Date.now()<dragEndT)return;openDrawer();};
+  const mb=q('matrixbtn');if(mb)mb.onclick=()=>{inChat=false;inTask=false;window.open(MATRIX_URL,'_blank');};
+  document.querySelectorAll('nav.tabs button').forEach(b=>{if(b.id==='matrixbtn'||b.id==='menubtn')return;b.onclick=()=>{if(Date.now()<dragEndT)return;inChat=false;if(inTask){inTask=false;curTask=null;}showView(b.dataset.v);};});
+  bindBarGestures();
   updHeader();
 }
 
-const GRAPH_TABS=[{id:'osnova',label:'Основа'},{id:'kuchnya',label:'Кухня'},{id:'arh',label:'Архив'}];
-const GRAPH_FALLBACK={"osnova":[{"m":"Ноябрь/Декабрь","d":["30","1","2","3","4","5","6"],"rows":[{"n":"Батинов Данил","c":["А","09:00-12:00","А","вых","А","вых","А"]},{"n":"Воротилова Арина","c":["вых","вых","О","Т","П","У","СК"]},{"n":"Губарева Виктория","c":["Отпуск","07:00-15:30","07:00-15:30","07:00-15:30","07:00-15:30","07:00-13:00","вых"]},{"n":"Кадяев Илья","c":["07:00-20:00","12:00-00:00","15:30-18:00","вых","07:00-15:30","вых","15:30-00:00"]},{"n":"Корлыханова Анастасия","c":["09:00-15:30","вых","15:30-00:00","09:00-20:30","вых","07:00-15:30","вых"]},{"n":"Лазарев Олег","c":["07:00-12:00","вых","вых","15:30-00:00","15:30-00:00","13:00-00:00","10:00-19:00"]},{"n":"Пуртова Анна","c":["вых","15:30-00:00","15:30-00:00","вых","вых","08:00-15:30","07:00-15:30"]},{"n":"Рачапова Софья","c":["15:30-00:00","вых","09:00-15:30","вых","15:30-19:30","15:30-00:00","вых"]},{"n":"Царькова Елена","c":["12:00-00:00","вых","вых","10:00-19:00","09:00-00:00","15:30-00:00","15:30-00:00"]},{"n":"Чуманова Юлия","c":["Боль","07:00-20:00","07:00-15:30","07:00-15:30","вых","вых","07:00-15:30"]},{"n":"Останина Полина","c":["","","","15:30-00:00","","",""]}],"key":"2026-11-30"},{"m":"Декабрь","d":["7","8","9","10","11","12","13"],"rows":[{"n":"Батинов Данил","c":["09:00-19:00","11:00-13:00","А","вых","А","09:00-15:30","А"]},{"n":"Воротилова Арина","c":["О","Т","П","У","С","К","!"]},{"n":"Губарева Виктория","c":["вых","вых","Б","О","Л","Ь","НИЧНЫЙ"]},{"n":"Кадяев Илья","c":["09:00-19:00","09:00-00:00","вых","вых","07:00-15:30","07:00-21:00","вых"]},{"n":"Корлыханова Анастасия","c":["09:00-19:00","15:00-00:00","15:30-00:00","10:00-19:00","вых","15:30-00:00","15:30-00:00"]},{"n":"Лазарев Олег","c":["07:00-15:30","вых","15:30-00:00","15:00-00:00","вых","07:00-15:30","15:30-00:00"]},{"n":"Пуртова Анна","c":["09:00-19:00","07:00-15:00","07:00-15:30","10:00-14:00","07:00-15:30","вых","07:00-15:30"]},{"n":"Рачапова Софья","c":["15:30-00:00","15:30-18:00","вых","15:30-00:00","15:30-00:00","вых","10:00-20:00"]},{"n":"Царькова Елена","c":["15:30-00:00","вых","10:00-19:00","07:00-15:00","15:30-00:00","15:30-00:00","вых"]},{"n":"Чуманова Юлия","c":["07:00-15:30","07:00-15:30","07:00-15:30","07:00-15:30","09:00-19:00","вых","07:00-15:30"]},{"n":"Тренинг центр","c":["вт","","","","","",""]},{"n":"Пуртова Анна","c":["15:30-17:30","","","","","",""]}],"key":"2026-12-07"},{"m":"Декабрь","d":["14","15","16","17","18","19","20"],"rows":[{"n":"Батинов Данил","c":["А","вых","А","вых","А","вых","А"]},{"n":"Воротилова Арина","c":["вых","15:30-00:00","15:30-00:00","15:30-00:00","вых","вых","07:00-15:00"]},{"n":"Губарева Виктория","c":["БОЛЬ","07:00-15:30","вых","07:00-15:30","07:00-15:30","07:00-15:30","вых"]},{"n":"Кадяев Илья","c":["15:30-00:00","вых","07:00-16:00","вых","15:30-00:00","15:30-00:00","15:30-00:00"]},{"n":"Корлыханова Анастасия","c":["О","Т","П","У","С","К","!"]},{"n":"Лазарев Олег","c":["15:30-00:00","вых","09:00-18:00","15:30-00:00","вых","07:00-15:30","15:00-00:00"]},{"n":"Пуртова Анна","c":["10:00-19:00","09:00-19:00","15:30-00:00","11:00-12:00","10:00-19:00","09:00-22:00","вых"]},{"n":"Рачапова Софья","c":["13:30-17:30","15:30-00:00","08:30-15:30","14:00-18:30","вых","вых","10:00-20:00"]},{"n":"Царькова Елена","c":["07:00-15:30","07:00-15:30","вых","10:00-19:00","07:00-15:30","15:30-00:00","вых"]},{"n":"Чуманова Юлия","c":["07:00-15:30","вых","вых","07:00-15:30","15:30-00:00","вых","07:00-15:30"]},{"n":"Тренинг центр","c":["ср","","","","","",""]},{"n":"Пуртова Анна","c":["08:30-10:00","","","","","",""]}],"key":"2026-12-14"},{"m":"Декабрь","d":["21","22","23","24","25","26","27"],"rows":[{"n":"Батинов Данил","c":["15:30-20:30","07:00-15:30","А","вых","А","А","А"]},{"n":"Воротилова Арина","c":["вых","вых","15:30-00:00","15:30-00:00","15:30-00:00","вых","07:00-11:30"]},{"n":"Губарева Виктория","c":["вых","15:30-00:00","вых","07:00-15:30","вых","07:00-15:30","вых"]},{"n":"Кадяев Илья","c":["15:30-20:30","вых","07:00-19:00","07:00-15:30","вых","09:00-22:00","вых"]},{"n":"Корлыханова Анастасия","c":["07:00-15:30","вых","10:00-00:00","вых","15:30-00:00","15:30-00:00","11:30-00:00"]},{"n":"Лазарев Олег","c":["10:00-20:30","15:30-00:00","вых","15:30-00:00","вых","вых","10:00-21:00"]},{"n":"Пуртова Анна","c":["10:00-11:00","вых","15:00-17:00","10:00-21:00","07:00-15:30","15:30-00:00","15:30-00:00"]},{"n":"Рачапова Софья","c":["вых","10:00-20:00","вых","вых","10:00-22:00","07:00-15:30","вых"]},{"n":"Царькова Елена","c":["О","Т","П","У","С","К","!"]},{"n":"Чуманова Юлия","c":["07:00-15:30","07:00-15:30","07:00-15:30","вых","07:00-15:30","вых","07:00-15:30"]},{"n":"Тренинг центр","c":["ср","","","","","",""]},{"n":"Пуртова Анна","c":["13:00-15:00","","","","","",""]}],"key":"2026-12-21"},{"m":"Декабрь","d":["28","29","30","31","1","2","3"],"rows":[{"n":"Батинов Данил","c":["А","вых","А","вых","11:30-01:00","А","09:00-12:00"]},{"n":"Воротилова Арина","c":["07:00-15:30","15:30-00:00","15:30-00:00","вых","11:30-01:00","09:00-18:00","вых"]},{"n":"Губарева Виктория","c":["вых","07:00-15:30","07:00-15:30","07:00-20:30","вых","07:00-15:30","07:00-15:30"]},{"n":"Кадяев Илья","c":["10:00-22:00","09:00-22:00","вых","07:00-20:30","вых","13:00-00:00","12:00-00:00"]},{"n":"Корлыханова Анастасия","c":["15:30-00:00","15:30-00:00","15:30-00:00","вых","14:00-01:00","15:30-00:00","15:30-00:00"]},{"n":"Лазарев Олег","c":["вых","вых","15:30-00:00","12:00-20:30","вых","07:00-15:30","07:00-15:30"]},{"n":"Пуртова Анна","c":["15:30-00:00","вых","09:00-15:30","09:00-20:30","вых","15:30-00:00","15:30-00:00"]},{"n":"Рачапова Софья","c":["вых","вых","вых","вых","вых","вых","вых"]},{"n":"Царькова Елена","c":["О","Т","П","У","С","К","!"]},{"n":"Чуманова Юлия","c":["07:00-15:30","07:00-15:30","07:00-15:30","вых","16:00-01:00","вых","вых"]}],"key":"2026-12-28"}],"kuchnya":[{"m":"Декабря","d":["2","3","4","5","6","7","8"],"rows":[{"n":"Лариса","c":["вых","7:00-23:00","07:00-17:00","вых","7:00-23:00","07:00-17:00","вых"]},{"n":"Мая","c":["7:00-23:00","07:00-17:00","вых","7:00-23:00","07:00-17:00","вых","7:00-23:00"]},{"n":"Гулля","c":["07:00-17:00","вых","7:00-23:00","07:00-17:00","вых","7:00-23:00","07:00-17:00"]}],"key":"2024-12-02"},{"m":"Декабря","d":["9","10","11","12","13","14","15"],"rows":[{"n":"Лариса","c":["7:00-23:00","07:00-17:00","вых","7:00-23:00","07:00-17:00","вых","7:00-23:00"]},{"n":"Мая","c":["07:00-17:00","вых","7:00-23:00","07:00-17:00","вых","7:00-23:00","07:00-17:00"]},{"n":"Гулля","c":["вых","7:00-23:00","07:00-17:00","вых","7:00-23:00","07:00-17:00","вых"]}],"key":"2024-12-09"},{"m":"Декабря","d":["16","17","18","19","20","21","22"],"rows":[{"n":"Лариса","c":["07:00-17:00","вых","7:00-23:00","07:00-17:00","вых","7:00-23:00","07:00-17:00"]},{"n":"Мая","c":["вых","7:00-23:00","07:00-17:00","вых","7:00-23:00","07:00-17:00","вых"]},{"n":"Гулля","c":["7:00-23:00","07:00-17:00","вых","7:00-23:00","07:00-17:00","вых","7:00-23:00"]}],"key":"2024-12-16"},{"m":"Декабря","d":["23","24","25","26","27","28","29"],"rows":[{"n":"Лариса","c":["вых","7:00-23:00","07:00-17:00","вых","7:00-23:00","07:00-17:00","вых"]},{"n":"Мая","c":["7:00-23:00","07:00-17:00","вых","7:00-23:00","07:00-17:00","вых","7:00-23:00"]},{"n":"Гулля","c":["07:00-17:00","вых","7:00-23:00","07:00-17:00","вых","7:00-23:00","07:00-17:00"]}],"key":"2024-12-23"},{"m":"Январь","d":["30","31","1","2","3","4","5"],"rows":[{"n":"Лариса","c":["7:00-23:00","07:00-17:00","11:30-23:00","вых","7:00-23:00","07:00-17:00","вых"]},{"n":"Мая","c":["07:00-17:00","вых","вых","7:00-23:00","07:00-17:00","вых","7:00-23:00"]},{"n":"Гулля","c":["вых","7:00-20:00","07:00-18:00","07:00-17:00","вых","7:00-23:00","07:00-17:00"]}],"key":"2024-12-30"},{"m":"Январь","d":["6","7","8","9","10","11","12"],"rows":[{"n":"Лариса","c":["7:00-23:00","07:00-18:00","вых","вых","07:00-18:00","7:00-23:00","вых"]},{"n":"Мая","c":["07:00-18:00","вых","7:00-23:00","07:00-16:00","07:00-16:00","вых","7:00-23:00"]},{"n":"Гулля","c":["вых","7:00-23:00","07:00-16:00","07:00-18:00","вых","07:00-18:00","07:00-18:00"]},{"n":"Денис","c":["07:00-16:00","07:00-16:00","07:00-18:00","вых","7:00-23:00","07:00-16:00","07:00-16:00"]}],"key":"2025-01-06"}],"arh":[]};
-let graphData={},graphTab='osnova',graphIdxMap={},graphRef=null,graphComRef=null,graphComKey='',graphComments={};
-let chanMsgs={},unreadMap={},unreadTotal=0;
-const GMON=['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
-const GMRE=/^(январ|феврал|март|апрел|май|июн|июл|август|сентябр|октябр|ноябр|декабр)/;
-const GMMAP={'январ':0,'феврал':1,'март':2,'апрел':3,'май':4,'июн':5,'июл':6,'август':7,'сентябр':8,'октябр':9,'ноябр':10,'декабр':11};
 function gmonIdx(s){const l=(s||'').toLowerCase().trim();const m=l.match(GMRE);return m?(GMMAP[m[1]]!=null?GMMAP[m[1]]:-1):-1;}
 function gsortWeeks(o){
   const arr=Object.keys(o||{}).map(k=>Object.assign({},o[k],{key:k}));
@@ -1121,10 +1137,7 @@ function updChatBadge(){
   unreadTotal=tot;
   const b=q('chatbdg');
   if(b){if(tot>0){b.textContent=tot>99?'99+':String(tot);b.style.display='flex';}else b.style.display='none';}
-  try{
-    if(tot>0){if(navigator.setAppBadge)navigator.setAppBadge(Math.min(tot,99));}
-    else if(navigator.clearAppBadge)navigator.clearAppBadge();
-  }catch(e){}
+  updAppBadge();
 }
 function renderGraph(){
   if(curView!=='graph'||inChat||!q('main'))return;
@@ -1171,6 +1184,252 @@ function renderGraph(){
   }
 }
 
+// ===== Меню, панель быстрого доступа, задачи =====
+const MATRIX_URL='https://danilbatinow.github.io/garden-matritsa/';
+const SECTIONS=[{id:'profiles',label:'Сотрудники',ico:'👥'},{id:'kb',label:'Знания',ico:'📚'},{id:'plans',label:'Планы',ico:'🗓️'},{id:'matrix',label:'Матрица',ico:'📊'},{id:'tasks',label:'Задачи',ico:'✅'}];
+const QSEC=SECTIONS.map(s=>s.id);
+let dragEndT=0,dragQ=null,tasks={},tasksRef=null,taskMsgRefs={},taskMsgs={},taskUnread={},taskUnreadTotal=0,taskOverdue=0,taskSchedTimer=null,curTask=null,inTask=false;
+function qOrder(){let o;try{o=JSON.parse(localStorage.getItem('gk_qorder'));}catch(e){}if(!Array.isArray(o))o=['chat','profiles','tasks','graph'];o=o.filter(id=>['chat','graph'].includes(id)||QSEC.includes(id));return o.length?o:['chat','profiles','tasks','graph'];}
+function saveQOrder(o){localStorage.setItem('gk_qorder',JSON.stringify(o));}
+function secMeta(id){const s=SECTIONS.find(x=>x.id===id);if(s)return s;const m={menu:{label:'Меню',ico:'☰'},chat:{label:'Чаты',ico:'💬'},graph:{label:'График',ico:'📅'},profile:{label:'Профиль',ico:'👤'}};return m[id]||{label:id,ico:'•'};}
+function navBtnHtml(id){
+ if(id==='menu')return '<button id="menubtn"><span class="ico">☰</span>Меню</button>';
+ if(id==='chat')return '<button data-v="chat"><span class="ico">💬</span>Чаты<span class="navbdg" id="chatbdg" style="display:none"></span></button>';
+ if(id==='graph')return '<button data-v="graph"><span class="ico">📅</span>График</button>';
+ if(id==='profile')return '<button data-v="profile"><span class="ico">👤</span>Профиль</button>';
+ if(id==='matrix')return '<button id="matrixbtn"><span class="ico">📊</span>Матрица</button>';
+ if(id==='tasks')return '<button data-v="tasks"><span class="ico">✅</span>Задачи<span class="navbdg red" id="tasksbdg_r" style="display:none"></span><span class="navbdg grn" id="tasksbdg_u" style="display:none"></span></button>';
+ const s=SECTIONS.find(x=>x.id===id);if(!s)return '';return '<button data-v="'+s.id+'"><span class="ico">'+s.ico+'</span>'+s.label+'</button>';}
+function btnIdOf(b){return b.id==='menubtn'?'menu':(b.id==='matrixbtn'?'matrix':(b.dataset.v||''));}
+function suppressTap(){dragEndT=Date.now()+450;}
+function qGhostHtml(id){const s=secMeta(id);return '<span class="ico">'+s.ico+'</span><div>'+s.label+'</div>';}
+function beginQDrag(kind,id,el,x,y){const gh=document.createElement('div');gh.className='qghost';gh.innerHTML=qGhostHtml(id);document.body.appendChild(gh);dragQ={kind:kind,id:id,el:el,ghost:gh,sx:x,sy:y,moved:false};moveQGhost(x,y);if(navigator.vibrate)navigator.vibrate(25);}
+function moveQGhost(x,y){if(!dragQ||!dragQ.ghost)return;dragQ.ghost.style.left=(x-38)+'px';dragQ.ghost.style.top=(y-30)+'px';}
+function barInsertPos(x,excludeEl){const nav=document.querySelector('nav.tabs');if(!nav)return null;const btns=Array.from(nav.querySelectorAll('button')).filter(b=>b!==excludeEl);let i=0;for(;i<btns.length;i++){const r=btns[i].getBoundingClientRect();if(x<r.left+r.width/2)break;}return {btns:btns,i:Math.max(1,Math.min(i,btns.length-1))};}
+function barReorder(x){if(!dragQ||dragQ.kind!=='bar')return;const pos=barInsertPos(x,dragQ.el);if(!pos)return;const nav=document.querySelector('nav.tabs');const ref=pos.btns[pos.i];if(ref&&ref.parentNode===nav)nav.insertBefore(dragQ.el,ref);}
+function drawerDrop(x,y,commit){if(!dragQ)return;const pos=barInsertPos(x,null);const nav=document.querySelector('nav.tabs');if(!nav)return;let mark=nav.querySelector('.qins');if(!pos){if(mark)mark.remove();return;}if(!mark){mark=document.createElement('span');mark.className='qins';}nav.insertBefore(mark,pos.btns[pos.i]);if(!commit)return;const ids=pos.btns.map(btnIdOf);ids.splice(pos.i,0,dragQ.id);saveQOrder(ids.slice(1,-1));if(dragQ.el&&dragQ.el.parentNode)dragQ.el.remove();renderShell();recountTasks();updChatBadge();}
+function commitBar(){const ids=Array.from(document.querySelectorAll('nav.tabs button')).map(btnIdOf).filter(Boolean);if(!ids.length||ids[0]!=='menu')return;saveQOrder(ids.slice(1,-1));renderShell();}
+function bindBarGestures(){const nav=document.querySelector('nav.tabs');if(!nav||nav._bq)return;nav._bq=true;let timer=null,pend=null;const cancel=()=>{if(timer){clearTimeout(timer);timer=null;}pend=null;};nav.addEventListener('pointerdown',e=>{if(Date.now()<dragEndT)return;const b=e.target.closest('button');if(!b)return;const id=btnIdOf(b);if(!id||id==='menu'||id==='profile')return;pend={id:id,el:b,x:e.clientX,y:e.clientY};timer=setTimeout(()=>{timer=null;if(!pend)return;const p=pend;pend=null;beginQDrag('bar',p.id,p.el,p.x,p.y);},450);},{passive:true});nav.addEventListener('pointerup',cancel,{passive:true});nav.addEventListener('pointercancel',cancel,{passive:true});nav.addEventListener('pointerleave',cancel,{passive:true});}
+document.addEventListener('touchmove',e=>{if(dragQ)e.preventDefault();},{passive:false});
+window.addEventListener('pointermove',e=>{if(!dragQ)return;if(Math.abs(e.clientX-dragQ.sx)>6||Math.abs(e.clientY-dragQ.sy)>6)dragQ.moved=true;moveQGhost(e.clientX,e.clientY);if(dragQ.kind==='bar')barReorder(e.clientX);else drawerDrop(e.clientX,e.clientY,false);},{passive:false});
+window.addEventListener('pointerup',e=>{
+ if(!dragQ)return;const dq=dragQ;dragQ=null;
+ document.querySelectorAll('.qins').forEach(x=>x.remove());
+ if(dq.ghost)dq.ghost.remove();
+ suppressTap();
+ if(dq.kind==='bar'){if(dq.moved)commitBar();else if(!['chat','graph'].includes(dq.id)){const id=dq.id;const s=secMeta(id);askDialog({title:'Раздел «'+s.label+'»',text:'Убрать с панели быстрого доступа в меню?'},[{label:'Убрать в меню',danger:true,fn:()=>{saveQOrder(qOrder().filter(x=>x!==id));renderShell();recountTasks();updChatBadge();}},{label:'Отмена',fn:()=>{}}]);}}
+ else drawerDrop(e.clientX,e.clientY,true);
+},{passive:true});
+document.addEventListener('click',e=>{if(Date.now()<dragEndT){e.stopPropagation();e.preventDefault();}},true);
+function openDrawer(){
+ if(q('drawov'))return;
+ const extras=SECTIONS.filter(s=>!qOrder().includes(s.id));
+ const ov=document.createElement('div');ov.className='drawerov';ov.id='drawov';
+ ov.innerHTML='<div class="drawer"><div class="drwhead">☰ Меню</div>'+(extras.map(s=>'<div class="drwrow" data-id="'+s.id+'"><span class="dico">'+s.ico+'</span><span>'+s.label+'</span><span class="drhint">зажмите — на панель</span></div>').join('')||'<div class="sub" style="padding:8px 14px">Все разделы уже на панели</div>')+'<div class="sub" style="padding:14px 10px 4px">Чтобы вернуть раздел на нижнюю панель — зажмите его здесь и перетащите вниз.</div></div>';
+ document.body.appendChild(ov);
+ ov.onclick=e=>{if(e.target===ov){ov.remove();return;}const r=e.target.closest('.drwrow');if(!r)return;const id=r.dataset.id;ov.remove();suppressTap();if(id==='matrix'){inChat=false;inTask=false;window.open(MATRIX_URL,'_blank');return;}inChat=false;if(inTask){inTask=false;curTask=null;}showView(id);};
+ let timer=null,pend=null;
+ ov.querySelectorAll('.drwrow').forEach(rw=>{
+  const cancel=()=>{if(timer){clearTimeout(timer);timer=null;}pend=null;};
+  rw.addEventListener('pointerdown',e=>{pend={el:rw,id:rw.dataset.id,x:e.clientX,y:e.clientY};timer=setTimeout(()=>{timer=null;if(!pend)return;const p=pend;pend=null;beginQDrag('drawer',p.id,p.el,p.x,p.y);},450);},{passive:true});
+  rw.addEventListener('pointerup',cancel,{passive:true});rw.addEventListener('pointercancel',cancel,{passive:true});
+ });
+}
+// ===== Задачи =====
+function taskVisibleT(t){return !!(t&&ME&&(t.by===ME.id||((t.exec||[]).indexOf(ME.id)>=0)||((t.obs||[]).indexOf(ME.id)>=0)));}
+function taskParticipants(t){const s=[];for(const u of ((t&&t.by?[t.by]:[])).concat((t&&t.exec)||[]).concat((t&&t.obs)||[]))if(u&&s.indexOf(u)<0)s.push(u);return s;}
+function fmtDue(ts){const d=new Date(ts);return d.toLocaleDateString('ru-RU',{day:'2-digit',month:'2-digit'})+' '+d.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});}
+function syncTaskListeners(){
+ for(const tid in tasks){const t=tasks[tid];if(!taskVisibleT(t))continue;if(taskMsgRefs[tid])continue;taskMsgRefs[tid]=db.ref('taskmsgs/'+tid).limitToLast(50);taskMsgRefs[tid].on('value',s=>{taskMsgs[tid]=s.val()||{};recountTasks();if(curTask===tid&&curView==='tasks'&&inTask)renderTaskMsgs();if(curTask===tid&&inTask){try{db.ref('tasks/'+tid+'/read/'+ME.id).set(firebase.database.ServerValue.TIMESTAMP);}catch(e){}}});}
+ for(const tid in taskMsgRefs){if(!tasks[tid]||!taskVisibleT(tasks[tid])){taskMsgRefs[tid].off();delete taskMsgRefs[tid];}}
+}
+function recountTasks(){
+ let u=0,ov=0;
+ for(const tid in tasks){
+  const t=tasks[tid];
+  if(!taskVisibleT(t)){taskUnread[tid]=0;continue;}
+  let n=0;const rd=((t.read||{})[ME.id])||0;const v=taskMsgs[tid]||{};
+  for(const k in v){const m=v[k];if(m&&m.ts&&m.ts>rd&&m.uid!==ME.id&&!m.deleted)n++;}
+  if(taskUnread[tid]!==n){taskUnread[tid]=n;if(curTask===tid&&curView==='tasks'&&inTask)renderTaskMsgs();}
+  u+=n;
+  if(!t.closed&&t.due&&t.due<Date.now()&&(t.by===ME.id||(t.exec||[]).indexOf(ME.id)>=0))ov++;
+ }
+ taskUnreadTotal=u;taskOverdue=ov;updTaskBadge();
+}
+function updTaskBadge(){
+ const r=q('tasksbdg_r'),g=q('tasksbdg_u');
+ if(r){if(taskOverdue>0){r.textContent=String(taskOverdue);r.style.display='flex';}else r.style.display='none';}
+ if(g){if(taskUnreadTotal>0){g.textContent=taskUnreadTotal>99?'99+':String(taskUnreadTotal);g.style.display='flex';}else g.style.display='none';}
+ updAppBadge();
+}
+function updAppBadge(){let tot=(unreadTotal||0)+(taskUnreadTotal||0);try{if(tot>0){if(navigator.setAppBadge)navigator.setAppBadge(Math.min(tot,99));}else if(navigator.clearAppBadge)navigator.clearAppBadge();}catch(e){}}
+function renderTasks(){
+ if(curView!=='tasks'||inTask||!q('main'))return;
+ const now=Date.now();
+ const list=Object.keys(tasks).filter(id=>taskVisibleT(tasks[id])).map(id=>Object.assign({tid:id},tasks[id]));
+ list.sort((a,b)=>{const ao=!a.closed&&a.due&&a.due<now,bo=!b.closed&&b.due&&b.due<now;if(ao!==bo)return ao?-1:1;if(!!a.closed!==!!b.closed)return a.closed?1:-1;return (a.due||0)-(b.due||0);});
+ q('main').innerHTML='<div class="list"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><b style="color:var(--text)">Задачи</b><span class="sub">'+list.length+'</span></div>'
+  +(list.map(t=>{const overdue=!t.closed&&t.due&&t.due<now;const n=taskUnread[t.tid]||0;
+    const exn=(t.exec||[]).map(u=>h((profiles[u]||{}).name||'?')).join(', ');
+    return '<div class="taskcard" data-t="'+t.tid+'"><div class="trow1"><span class="tname">'+h(t.title||'Задача')+'</span>'+(n?'<span class="cl-uc grn">'+(n>99?'99+':n)+'</span>':'')+'</div><div class="trow2">'+(t.closed?'<span class="tpill done">✅ закрыта</span>':(overdue?'<span class="tpill late">❗ просрочена</span>':(t.due?'<span class="tpill">⏰ до '+fmtDue(t.due)+'</span>':'')))+'<span class="sub">от '+h(t.byName||'')+'</span></div>'+(exn?'<div class="sub" style="margin-top:4px">👥 '+exn+'</div>':'')+((t.desc)?'<div class="tprev">'+h(t.desc)+'</div>':'')+'</div>';}).join('')
+  ||'<div class="soon"><div style="font-size:40px">✅</div><b style="color:var(--text)">Задач пока нет</b><div>Создайте первую задачу кнопкой ＋</div></div>')
+  +'<div class="sub" style="margin-top:10px">Задачу видят только поставивший, исполнители и наблюдатели. Внутри задачи — переписка, фото, видео и напоминания о сроке.</div></div><button class="fab" id="tadd">＋</button>';
+ q('main').querySelectorAll('.taskcard').forEach(el=>el.onclick=()=>{if(Date.now()<dragEndT)return;openTask(el.dataset.t);});
+ const ad=q('tadd');if(ad)ad.onclick=()=>taskModal(null);
+}
+function taskModal(tid){
+ const t=tid?(tasks[tid]||{}):{};
+ const isEdit=!!tid;
+ const ex=new Set(isEdit?(t.exec||[]):[ME.id]);
+ const ob=new Set(isEdit?(t.obs||[]):[]);
+ const att=isEdit?(Array.isArray(t.media)?t.media:(t.media?[t.media]:[])):[];
+ const chips=(set,key)=>Object.keys(profiles).map(uid=>'<button class="pchip '+(set.has(uid)?'on':'')+'" data-k="'+key+'" data-uid="'+uid+'">'+avaImg(profiles[uid]||{},18)+' '+h((profiles[uid]||{}).name||'?')+'</button>').join('');
+ const ov=document.createElement('div');ov.className='overlay';ov.id='taskov';
+ ov.innerHTML=`<div class="modal" style="text-align:left;max-height:86vh;overflow-y:auto">
+  <h1 style="font-size:17px">${isEdit?'Изменить задачу':'Новая задача'}</h1>
+  <label>Название</label><input id="tm_t" value="${h(t.title||'')}" maxlength="80" placeholder="Например: Проверить запасы зерна">
+  <label>Описание</label><textarea id="tm_d" rows="3" maxlength="600" placeholder="Что сделать">${h(t.desc||'')}</textarea>
+  <label>Срок</label><div style="display:flex;gap:8px"><input type="date" id="tm_dd" style="flex:1"><input type="time" id="tm_tt" style="flex:1" value="18:00"></div>
+  <label>Исполнители</label><div class="pgr">${chips(ex,'ex')}</div>
+  <label>Наблюдатели</label><div class="pgr">${chips(ob,'ob')}</div>
+  <label>Фото и видео</label><button class="btn sec" id="tm_att" style="width:auto;padding:8px 12px;font-size:13px">📎 Прикрепить</button><div class="sub" id="tm_al" style="margin-top:6px">${att.map(x=>'📎 '+h(x.name||'файл')).join('<br>')}</div>
+  <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><button class="btn" id="tm_ok" style="flex:1;min-width:120px">Сохранить</button><button class="btn sec" id="tm_x" style="flex:1;min-width:100px">Отмена</button>${isEdit?'<button class="btn sec" id="tm_del" style="width:100%;color:#ff6b6b;border-color:#ff6b6b">🗑 Удалить задачу</button>':''}</div></div>`;
+ document.body.appendChild(ov);
+ const setDD=(d)=>{q('tm_dd').value=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');q('tm_tt').value=String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');};
+ setDD(t.due?new Date(t.due):new Date(Date.now()+86400000));
+ let files=[];
+ q('tm_att').onclick=()=>{const inp=document.createElement('input');inp.type='file';inp.accept='image/*,video/*';inp.multiple=true;inp.onchange=()=>{files=files.concat(Array.from(inp.files||[]));q('tm_al').innerHTML=att.map(x=>'📎 '+h(x.name||'файл')).concat(files.map(f=>'📎 '+h(f.name))).join('<br>');};inp.click();};
+ ov.querySelectorAll('.pchip').forEach(c=>c.onclick=()=>{const set=c.dataset.k==='ex'?ex:ob;const uid=c.dataset.uid;if(c.dataset.k==='ex'&&set.has(uid)&&set.size<=1){toast('Нужен хотя бы один исполнитель');return;}if(set.has(uid))set.delete(uid);else set.add(uid);c.classList.toggle('on',set.has(uid));});
+ q('tm_x').onclick=()=>ov.remove();
+ ov.onclick=e=>{if(e.target===ov)ov.remove();};
+ q('tm_ok').onclick=async()=>{
+  const title=q('tm_t').value.trim();
+  if(!title){toast('Введите название');return;}
+  if(!ex.size){toast('Выберите хотя бы одного исполнителя');return;}
+  const dv=q('tm_dd').value;
+  if(!dv){toast('Укажите срок');return;}
+  const due=new Date(dv+'T'+(q('tm_tt').value||'18:00')).getTime();
+  if(!due){toast('Укажите срок');return;}
+  const base={title:title,desc:q('tm_d').value.trim(),due:due,exec:Array.from(ex),obs:Array.from(ob)};
+  const btn=q('tm_ok');btn.disabled=true;
+  try{
+   const media=att.slice();
+   for(let i=0;i<files.length;i++){const f=files[i];const up=await upl(f,p=>setUpl('Загрузка ('+(i+1)+'/'+files.length+'): '+p+'%'));media.push({url:up.url,name:f.name||'',mime:f.type||'',size:f.size,type:mType(f)});}
+   setUpl('');
+   if(media.length)base.media=media;
+   if(isEdit){base.rem=null;await db.ref('tasks/'+tid).update(base);ov.remove();}
+   else{base.by=ME.id;base.byName=ME.name;base.created=Date.now();base.closed=false;const ref=db.ref('tasks').push();await ref.set(base);ov.remove();pushUsers(taskParticipants(base).filter(u=>u!==ME.id),'task_'+ref.key,'Задачи','Новая задача: «'+title+'» от '+ME.name,'Задача: «'+title+'»');}
+  }catch(e){setUpl('');toast('Ошибка: '+((e&&e.message)||e));btn.disabled=false;}
+ };
+ if(isEdit)q('tm_del').onclick=()=>{askDialog({title:'Удалить задачу?',text:'Задача и вся её переписка будут удалены для всех участников.'},[{label:'Удалить',danger:true,fn:()=>{db.ref('tasks/'+tid).remove();db.ref('taskmsgs/'+tid).remove();if(curTask===tid){inTask=false;curTask=null;}if(curView==='tasks')renderTasks();ov.remove();}},{label:'Отмена',fn:()=>{}}]);};
+}
+function openTask(tid){
+ if(!tasks[tid]){toast('Задача недоступна');return;}
+ inTask=true;curTask=tid;renderTaskView();
+ try{db.ref('tasks/'+tid+'/read/'+ME.id).set(firebase.database.ServerValue.TIMESTAMP);}catch(e){}
+}
+function renderTaskMsgs(){
+ const t=tasks[curTask];if(!t){inTask=false;renderTasks();return;}
+ const box=q('tmsgs');if(!box)return;
+ const att=Array.isArray(t.media)?t.media:(t.media?[t.media]:[]);
+ const exn=(t.exec||[]).map(u=>h((profiles[u]||{}).name||'?')).join(', ');
+ const obn=(t.obs||[]).map(u=>h((profiles[u]||{}).name||'?')).join(', ');
+ const meta='<div class="tcard"><b style="color:var(--text)">'+h(t.title||'')+'</b>'+(t.desc?'<div style="font-size:13px;color:var(--text);margin-top:6px;white-space:pre-wrap">'+h(t.desc)+'</div>':'')+'<div class="sub" style="margin-top:8px">⏰ Срок: '+fmtDue(t.due)+'</div>'+(exn?'<div class="sub">👥 Исполнители: '+exn+'</div>':'')+(obn?'<div class="sub">👀 Наблюдатели: '+obn+'</div>':'')+(att.length?'<div style="margin-top:8px;display:flex;flex-direction:column;gap:6px">'+att.map(x=>{if(x.type==='img')return '<img class="mimg" src="'+h(x.url)+'" loading="lazy">';if(x.type==='video')return '<video class="mvid" controls src="'+h(x.url)+'"></video>';return '<a class="mfile" href="'+h(x.url)+'" target="_blank">📎 '+h(x.name||'файл')+'</a>';}).join('')+'</div>':'')+'</div>';
+ const atBottom=box.scrollHeight-box.scrollTop-box.clientHeight<90;
+ const list=Object.entries(taskMsgs[curTask]||{}).filter(([k,m])=>m&&m.ts).sort((a,b)=>a[1].ts-b[1].ts);
+ box.innerHTML=meta+list.map(([k,m])=>tmsgHtml(k,m)).join('');
+ if(atBottom)box.scrollTop=box.scrollHeight;
+}
+function tmsgHtml(k,m){
+ const own=m.uid===ME.id;
+ const tm=m.ts?new Date(m.ts).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'}):'';
+ return `<div class="msg ${own?'own':''}">${own?'':'<div class="who" style="display:flex;align-items:center;gap:6px">'+avaImg(profiles[m.uid]||{name:m.name},20)+'<span>'+h(m.name||'?')+'</span></div>'}${m.deleted?'<i style="opacity:.6">Сообщение удалено</i>':msgBody(m)}<div class="tm">${tm}</div></div>`;
+}
+function taskSend(){
+ const inp=q('ttxt');if(!inp)return;
+ const txt=(inp.value||'').trim();if(!txt)return;
+ inp.value='';
+ db.ref('taskmsgs/'+curTask).push().set({uid:ME.id,name:ME.name,text:txt,ts:firebase.database.ServerValue.TIMESTAMP});
+ const t=tasks[curTask];
+ if(t)pushUsers(taskParticipants(t).filter(u=>u!==ME.id),'task_'+curTask,ME.name,txt.slice(0,120),'Задача: «'+(t.title||'')+'»');
+}
+function taskAttach(){
+ const inp=document.createElement('input');inp.type='file';inp.accept='image/*,video/*';inp.multiple=true;
+ inp.onchange=async()=>{
+  const fs=Array.from(inp.files||[]);if(!fs.length)return;
+  try{
+   const media=[];
+   for(let i=0;i<fs.length;i++){const f=fs[i];const up=await upl(f,p=>setUpl('Отправка ('+(i+1)+'/'+fs.length+'): '+p+'%'));media.push({url:up.url,name:f.name||'',mime:f.type||'',size:f.size,type:mType(f)});}
+   setUpl('');
+   await db.ref('taskmsgs/'+curTask).push().set({uid:ME.id,name:ME.name,text:'',media:media,ts:firebase.database.ServerValue.TIMESTAMP});
+   const t=tasks[curTask];
+   if(t)pushUsers(taskParticipants(t).filter(u=>u!==ME.id),'task_'+curTask,ME.name,'📎 файлов: '+media.length,'Задача: «'+(t.title||'')+'»');
+  }catch(e){setUpl('');toast('Не отправилось: '+((e&&e.message)||e));}
+ };
+ inp.click();
+}
+function renderTaskView(){
+ const t=curTask?tasks[curTask]:null;
+ if(!t){inTask=false;renderTasks();return;}
+ const own=t.by===ME.id;
+ const overdue=!t.closed&&t.due&&t.due<Date.now();
+ const btns=(own||isAdm())?'<button class="iconbtn" id="tedit" title="Изменить">✏️</button><button class="iconbtn" id="tmove" title="Перенести срок">📅</button><button class="iconbtn" id="tclose" title="'+(t.closed?'Открыть':'Закрыть')+'">'+(t.closed?'📂':'✅')+'</button>':'';
+ q('main').innerHTML=`<div class="chathead"><button class="iconbtn" id="tbk" title="К списку задач">‹</button><span class="chinfo"><span class="chnm">${h(t.title||'Задача')}</span><span class="chsub">${t.closed?'✅ Закрыта':(overdue?'❗ Просрочена — срок '+fmtDue(t.due):(t.due?'⏰ до '+fmtDue(t.due):''))}</span></span>${btns}</div><div id="tmsgs" style="flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column"></div><div class="bar"><button id="tatt" class="sub" title="Прикрепить">📎</button><input id="ttxt" placeholder="Сообщение..." maxlength="2000"><button id="tsend">➤</button></div><div class="uplst" id="uplst"></div>`;
+ q('tbk').onclick=()=>{inTask=false;curTask=null;renderTasks();};
+ const ed=q('tedit');if(ed)ed.onclick=()=>taskModal(curTask);
+ const tc=q('tclose');if(tc)tc.onclick=()=>{const t2=tasks[curTask];askDialog({title:t2.closed?'Открыть задачу?':'Закрыть задачу?',text:'«'+(t2.title||'')+'»'},{label:t2.closed?'Открыть':'Закрыть',fn:()=>{db.ref('tasks/'+curTask+'/closed').set(t2.closed?false:Date.now());}},{label:'Отмена',fn:()=>{}});};
+ const tmv=q('tmove');if(tmv)tmv.onclick=()=>{
+  const t2=tasks[curTask];const ov=document.createElement('div');ov.className='overlay';
+  const d=t2.due?new Date(t2.due):new Date();
+  ov.innerHTML=`<div class="modal"><h1 style="font-size:16px">Перенести срок</h1><div style="display:flex;gap:8px"><input type="date" id="mv_d" style="flex:1" value="${d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}"><input type="time" id="mv_t" style="flex:1" value="${String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')}"></div><div style="display:flex;gap:8px;margin-top:12px"><button class="btn" id="mv_ok" style="flex:1">Сохранить</button><button class="btn sec" id="mv_x" style="flex:1">Отмена</button></div></div>`;
+  document.body.appendChild(ov);
+  q('mv_x').onclick=()=>ov.remove();
+  ov.onclick=e=>{if(e.target===ov)ov.remove();};
+  q('mv_ok').onclick=()=>{const dv=q('mv_d').value,tv=q('mv_t').value||'18:00';const ms=dv?new Date(dv+'T'+tv).getTime():0;if(!ms){toast('Укажите срок');return;}db.ref('tasks/'+curTask).update({due:ms,rem:null});ov.remove();toast('Срок перенесён — напоминания сброшены');};
+ };
+ q('tsend').onclick=taskSend;
+ q('tatt').onclick=taskAttach;
+ q('ttxt').onkeydown=ev=>{if(ev.key==='Enter'&&!ev.shiftKey){ev.preventDefault();taskSend();}};
+ renderTaskMsgs();
+}
+async function pushUsers(uids,key,name,text,cname){
+ try{
+  await db.ref('push_last/'+key).set({name:name,text:text,cname:cname||'Задачи',ts:Date.now()}).catch(()=>{});
+  const s=await db.ref('push_subs').get();
+  const all=s.val()||{};const eps=[];
+  for(const uid of uids){
+   if(uid===ME.id)continue;
+   const prf=profiles[uid]||{};if(prf.pushOn===false)continue;
+   const m=all[uid]||{};
+   for(const k in m){const ep=m[k];if(ep){try{new URL(ep);eps.push(ep);}catch(e){}}}
+  }
+  if(!eps.length)return;
+  if(RELAY_URL){try{await fetch(RELAY_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({endpoints:eps})});}catch(e){}}
+  else{const byOrigin={};for(const ep of eps){try{const o=new URL(ep).origin;(byOrigin[o]=byOrigin[o]||[]).push(ep);}catch(e){}}for(const o in byOrigin){let jwt;try{jwt=await vapidJwt(o);}catch(e){continue;}for(const ep of byOrigin[o]){try{await fetch(ep,{method:'POST',headers:{TTL:'86400',Authorization:'vapid t='+jwt+', k='+VPUB}});}catch(e){}}}}
+ }catch(e){}
+}
+function tickTasks(){
+ const now=Date.now();
+ for(const tid in tasks){
+  const t=tasks[tid];
+  if(!t||t.closed||!t.due)continue;
+  const rem=t.rem||{};
+  const th=[['d1',t.due-86400000,'⏰ Через день —'],['h1',t.due-3600000,'⏰ Через час —'],['due',t.due,'❗ Срок задачи истёк —']];
+  for(const [k,at,pre] of th){
+   if(now<at)continue;
+   for(const uid of (t.exec||[])){
+    if(rem[uid+'_'+k])continue;
+    db.ref('tasks/'+tid+'/rem/'+uid+'_'+k).set(1).catch(()=>{});
+    t.rem=t.rem||{};t.rem[uid+'_'+k]=1;
+    const text=pre+' «'+(t.title||'')+'»';
+    if(uid===ME.id)toast(text);
+    pushUsers([uid],'task_'+tid,'Задача',text,'Задача: «'+(t.title||'')+'»');
+   }
+  }
+ }
+ recountTasks();
+}
+
 function showView(v){
   curView=v;
   document.querySelectorAll('nav.tabs button').forEach(b=>b.classList.toggle('act',b.dataset.v===v));
@@ -1179,6 +1438,7 @@ function showView(v){
   else if(v==='profiles'){renderProfilesList();}
   else if(v==='profile'){renderProfileTab();}
   else if(v==='graph'){renderGraph();}
+  else if(v==='tasks'){renderTasks();}
   else if(v==='kb'){q('main').innerHTML='<div class="soon"><div style="font-size:40px">📚</div><b style="color:var(--text)">База знаний</b><div>Здесь появятся инструкции, рецепты и стандарты кофейни.</div><i>Добавим в следующей версии</i></div>';}
   else{q('main').innerHTML='<div class="soon"><div style="font-size:40px">🗓️</div><b style="color:var(--text)">Планы</b><div>Смены, задачи и напоминания команды.</div><i>Добавим в следующей версии</i></div>';}
 }
@@ -1763,7 +2023,7 @@ function doResetTeam(){
 }
 
 function resetTeam(){
-  try{db.ref('team').remove();db.ref('channels').remove();db.ref('profiles').remove();db.ref('chat').remove();db.ref('push_last').remove();db.ref('push_subs').remove();db.ref('graph').remove();}catch(e){}
+  try{db.ref('team').remove();db.ref('channels').remove();db.ref('profiles').remove();db.ref('chat').remove();db.ref('push_last').remove();db.ref('push_subs').remove();db.ref('graph').remove();db.ref('tasks').remove();db.ref('taskmsgs').remove();}catch(e){}
   localStorage.removeItem('gk_uid');
   if(profRef){profRef.off();profRef=null;}
   if(chanRef){chanRef.off();chanRef=null;}
@@ -1772,6 +2032,10 @@ function resetTeam(){
   if(graphComRef){graphComRef.off();graphComRef=null;}
   graphData={};graphComments={};graphComKey='';chanMsgs={};unreadMap={};unreadTotal=0;
   try{if(navigator.clearAppBadge)navigator.clearAppBadge();}catch(e){}
+  if(tasksRef){tasksRef.off();tasksRef=null;}
+  for(const tid in taskMsgRefs){taskMsgRefs[tid].off();}taskMsgRefs={};
+  tasks={};taskMsgs={};taskUnread={};taskUnreadTotal=0;taskOverdue=0;curTask=null;inTask=false;
+  if(taskSchedTimer){clearInterval(taskSchedTimer);taskSchedTimer=null;}
   for(const k in lastRefs){try{lastRefs[k].off();}catch(e){}}
   clearInterval(hb);clearInterval(tick);
   ME=null;TEAM=null;profiles={};channels={};lastMsgs={};lastRefs={};inChat=false;
