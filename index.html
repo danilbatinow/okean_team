@@ -86,7 +86,7 @@ nav.tabs .ico{font-size:20px;line-height:1}
 .mvid{max-width:min(280px,64vw);border-radius:10px;display:block}
 .circ{width:min(210px,72vw);aspect-ratio:1/1;border-radius:12px;overflow:hidden}
 .circ video{width:100%;height:100%;object-fit:cover;display:block}
-.vmsg{display:flex;align-items:center;gap:8px;min-width:180px;cursor:pointer}
+.vmsg{display:flex;align-items:center;gap:8px;min-width:180px;cursor:pointer}.vtr{width:24px;height:24px;border-radius:50%;background:rgba(255,255,255,.12);display:flex;align-items:center;justify-content:center;font-size:12px;flex:0 0 auto;cursor:pointer;opacity:.9}/*V16*/.vtxt{font-size:12px;color:var(--muted);margin-top:2px;max-width:72vw;white-space:pre-wrap;word-break:break-word}
 .vbtn{width:34px;height:34px;border-radius:50%;background:rgba(255,255,255,.15);display:flex;align-items:center;justify-content:center;flex:0 0 auto}
 .vbar{flex:1;height:4px;border-radius:2px;background:rgba(255,255,255,.25);position:relative;overflow:hidden}
 .vfill{position:absolute;left:0;top:0;bottom:0;width:0;background:#fff;border-radius:2px}
@@ -840,7 +840,7 @@ function msgOne(md){
   if(t==='img')return `<img class="mimg" src="${h(md.url)}" alt="Фото">`;
   if(t==='circle')return `<div class="circ"><video src="${h(md.url)}" controls playsinline preload="metadata"></video></div>`;
   if(t==='video')return `<video class="mvid" src="${h(md.url)}" controls preload="metadata"></video>`;
-  if(t==='voice')return `<div class="vmsg" data-murl="${h(md.url)}"><span class="vbtn">▶</span><span class="vbar"><span class="vfill"></span></span><span class="vdur">🎤</span></div>`;
+  if(t==='voice')return `<div class="vmsg" data-murl="${h(md.url)}"><span class="vbtn">▶</span><span class="vbar"><span class="vfill"></span></span><span class="vdur">🎤</span><span class="vtr" data-vtr="1" title="Расшифровать">📝</span></div><!--V13-->`;
   if(t==='audio')return `<audio controls src="${h(md.url)}" style="max-width:230px"></audio>`;
   return `<a class="mfile" href="${h(md.url)}" target="_blank" rel="noopener">📄 ${h(md.name||'Файл')} <span class="fsz">${fmtSize(md.size)}</span></a>`;
 }
@@ -1741,6 +1741,65 @@ function stopCallAll(){
   if(clOwnUn){try{clOwnUn();}catch(e){}clOwnUn=null;}
   clCleanup();clState='idle';clPeer=null;clDir='';clData=null;
 }/*V9*/
+// ===== Расшифровка голосовых (v26): SpeechKit через реле =====
+let trBusy=false;
+function updTranscripts(box){
+  if(!box||!inChat)return;
+  box.querySelectorAll('.msg[data-mid]').forEach(el=>{
+    const tt=transcriptMap&&transcriptMap[el.dataset.mid];
+    if(!tt)return;
+    let tx=el.querySelector('.vtxt');
+    if(!tx){tx=document.createElement('div');tx.className='vtxt';tx.style.textAlign='left';el.appendChild(tx);}
+    tx.textContent=(tt.text||'')+(tt.name?' — '+tt.name:'');
+  });
+}
+function b64FromAB(ab){const u=new Uint8Array(ab);let s='';for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(s);}
+async function wavFromBlob(blob){
+  const ab=await blob.arrayBuffer();
+  const AC=window.AudioContext||window.webkitAudioContext;
+  if(!AC)throw new Error('Аудио не поддерживается');
+  const ac=new AC();let buf;
+  try{buf=await ac.decodeAudioData(ab);}finally{try{ac.close();}catch(e){}}
+  const SR=16000;let d;
+  if(Math.abs(buf.sampleRate-SR)<1)d=buf.getChannelData(0);
+  else{const off=new OfflineAudioContext(1,Math.max(1,Math.ceil(buf.duration*SR)),SR);const src=off.createBufferSource();src.buffer=buf;src.connect(off.destination);src.start();const ren=await off.startRendering();d=ren.getChannelData(0);}
+  const n=d.length;const w=new ArrayBuffer(44+n*2);const v=new DataView(w);
+  const ws=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i));};
+  ws(0,'RIFF');v.setUint32(4,36+n*2,true);ws(8,'WAVE');ws(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,SR,true);v.setUint32(28,SR*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);ws(36,'data');v.setUint32(40,n*2,true);
+  for(let i=0;i<n;i++){let s=Math.max(-1,Math.min(1,d[i]));v.setInt16(44+i*2,s<0?s*0x8000:s*0x7FFF,true);}
+  return {b64:b64FromAB(w),raw:w,dur:n/SR};
+}
+async function transcribeVoice(mid,url,btn){
+  if(!url){toast('Нет ссылки на аудио');return;}
+  if(trBusy){toast('Уже идёт расшифровка');return;}
+  if(!navigator.onLine){toast('Нет сети — расшифровка только онлайн');return;}
+  if(mid&&transcriptMap&&transcriptMap[mid]){toast('Уже расшифровано');return;}
+  trBusy=true;const old=btn?btn.textContent:'';if(btn)btn.textContent='⏳';
+  try{
+    if(!RELAY_URL)throw new Error('реле не настроено');
+    const rr=await fetch(url);if(!rr.ok)throw new Error('аудио '+rr.status);
+    const wav=await wavFromBlob(await rr.blob());
+    let j=null;
+    if(wav.b64.length<=800000){
+      const r=await fetch(RELAY_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'stt',data:wav.b64})});
+      j=await r.json().catch(()=>null);if(!r.ok)j=Object.assign(j||{},{error:'реле '+r.status});
+    }else{
+      const up=await upl(new File([wav.raw],'voice_tr_'+Date.now()+'.wav',{type:'audio/wav'}));
+      const r=await fetch(RELAY_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'stt',s3:up.key})});
+      j=await r.json().catch(()=>null);if(!r.ok)j=Object.assign(j||{},{error:'реле '+r.status});
+    }
+    if(!j)throw new Error('нет ответа реле');
+    if(j.error)throw new Error(j.error);
+    const text=String(j.text||'').trim();
+    if(!text)toast('Речь не распознана');
+    else if(mid){try{await db.ref('transcript/'+curCid+'/'+mid).set({text:text,by:ME.id,name:ME.name,ts:Date.now()});}catch(e){updTranscripts(q('msgs'));}}
+    else toast('Расшифровано: '+text.slice(0,80));
+  }catch(e){
+    toast('Расшифровка: '+((e&&e.message)||'ошибка'));
+  }finally{
+    trBusy=false;if(btn)btn.textContent=old||'📝';
+  }
+}/*V17*/
 function showView(v){
   curView=v;
   document.querySelectorAll('nav.tabs button').forEach(b=>b.classList.toggle('act',b.dataset.v===v));
@@ -1771,7 +1830,8 @@ function renderChatView(){
   q('txt').onkeydown=ev=>{if(ev.key==='Enter'&&!ev.shiftKey){ev.preventDefault();send()}};
   const mb=q('msgs');
   if(mb)mb.onclick=e=>{
-    const im=e.target.closest('.mimg');
+    const vtb=e.target.closest('.vtr');if(vtb){const _vm=vtb.closest('.vmsg');const _mm=_vm.closest('.msg');transcribeVoice(_mm?_mm.dataset.mid:null,_vm.dataset.murl,vtb);return;}
+    const im=e.target.closest('.mimg');/*V14*/
     if(im){viewMedia({type:'img',url:im.getAttribute('src')});return;}
     // кружок открывается плеером в самом сообщении
     const vm=e.target.closest('.vmsg');
@@ -2032,8 +2092,10 @@ function rebuildBox(){
   renderMsgsFromCache(box);
 }
 
+let trRef=null,transcriptMap={};
 function bindChat(){
   if(chatRef)chatRef.off();
+  if(trRef){try{trRef();}catch(e){}trRef=null;}transcriptMap={};try{trRef=db.ref('transcript/'+curCid).on('value',s=>{transcriptMap=s.val()||{};updTranscripts(q('msgs'));});}catch(e){}/*V15*/
   const box=q('msgs');if(!box)return;
   srvClearTs=(channels[curCid]||{}).clearedAt||0;
   chatRef=db.ref('chat/'+curCid).limitToLast(200);
@@ -2067,7 +2129,7 @@ function renderMsgsFromCache(box){
     if(ds!==ld){html+='<div class="day">'+ds+'</div>';ld=ds;}
     html+=msgHtml(k,m);
   }
-  box.innerHTML=html;lastDay=ld;
+  box.innerHTML=html;lastDay=ld;updTranscripts(box);/*V18*/
   if(atBottom)box.scrollTop=box.scrollHeight;
 }
 
