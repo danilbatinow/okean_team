@@ -9,6 +9,8 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Океан">
 <title>Кофейня Океан</title>
+<link rel="preconnect" href="https://www.gstatic.com">
+<link rel="dns-prefetch" href="https://okean-team-default-rtdb.firebaseio.com"><!--P36-->
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
@@ -188,9 +190,13 @@ nav.tabs .ico{font-size:20px;line-height:1}
 <body>
 <div id="app"></div>
 <div class="toast" id="toast"></div>
-<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+<script>
+(function(){var A='https://www.gstatic.com/firebasejs/9.23.0/';var n=0;function fin(){n++;if(n===2&&window.__gkGo)window.__gkGo();}
+var s0=document.createElement('script');s0.src=A+'firebase-app-compat.js';
+s0.onload=s0.onerror=function(){['firebase-database-compat.js','firebase-auth-compat.js'].forEach(function(f){var s=document.createElement('script');s.src=A+f;s.onload=s.onerror=fin;document.head.appendChild(s);});};
+document.head.appendChild(s0);
+})();
+</script><!--P37-->
 <script>
 "use strict";
 const app=document.getElementById('app');
@@ -2010,6 +2016,7 @@ function renderPlans(){
   const d=plansData[planMonth]||{};
   const plan=d.plan||{};
   const res=d.res||{};
+  const tot=d.total||{};/*P40*/
   const fmt=n=>(n==null||n==='')?'—':String(n);
   q('main').innerHTML=`<div class="list">
    <div style="display:flex;align-items:center;gap:8px;margin:2px 0 10px">
@@ -2025,7 +2032,17 @@ function renderPlans(){
        <span class="ls">План кухни: <b style="color:var(--text)">${fmt(plan.kitchen)}</b></span>
      </div>
    </div>
-   <div style="overflow-x:auto"><table class="gtable" style="min-width:520px">
+   <div class="row" style="flex-direction:column;align-items:stretch;gap:6px;${adm?'cursor:pointer':''}" id="total_card">
+     <b>Результаты</b>
+     <div style="display:flex;gap:12px;flex-wrap:wrap">
+       <span class="ls">Выручка: <b style="color:var(--text)">${fmt(tot.rev)}</b></span>
+       <span class="ls">Средний: <b style="color:var(--text)">${fmt(tot.avg)}</b></span>
+       <span class="ls">Выручка кухни: <b style="color:var(--text)">${fmt(tot.krev)}</b></span>
+       <span class="ls">Чеков: <b style="color:var(--text)">${fmt(tot.checks)}</b></span>
+       <span class="ls">Норма чеков: <b style="color:var(--text)">${fmt(tot.norm!=null?tot.norm:(tot.checks?Math.round(+tot.checks*0.02):null))}</b></span>
+     </div>
+   </div>
+   <div style="overflow-x:auto"><table class="gtable" style="min-width:520px">/*P41*/
      <tr><th class="gname">Сотрудник</th><th>Выручка</th><th>Чеков</th><th>Ср. чек</th><th>Почасовка</th><th>Зарплата</th></tr>
      ${Object.entries(profiles).sort((a,b)=>String(a[1].name||'').localeCompare(String(b[1].name||''),'ru')).map(([id,p])=>{const r=res[id]||{};return `<tr><td class="gname${adm?' gnamebtn':''}" data-uid="${id}">${h(p.name||'')}</td><td>${fmt(r.rev)}</td><td>${fmt(r.checks)}</td><td>${fmt(r.avg)}</td><td>${fmt(r.hourly)}</td><td>${fmt(r.salary)}</td></tr>`;}).join('')}
    </table></div>
@@ -2054,6 +2071,32 @@ function renderPlans(){
       }catch(e){ov.querySelector('#pc_e').textContent='Ошибка: '+e.message;}
     };
   };
+  q('total_card').onclick=()=>{
+    const ov=document.createElement('div');ov.className='overlay';ov.id='pttov';
+    ov.innerHTML=`<div class="modal"><h1 style="font-size:16px">Результаты · ${monthName(planMonth)}</h1>
+      <label>Выручка</label><input id="pt_rev" inputmode="decimal" value="${h(tot.rev!=null?tot.rev:'')}">
+      <label>Средний чек</label><input id="pt_avg" inputmode="decimal" value="${h(tot.avg!=null?tot.avg:'')}">
+      <label>Выручка кухни</label><input id="pt_krev" inputmode="decimal" value="${h(tot.krev!=null?tot.krev:'')}">
+      <label>Количество чеков</label><input id="pt_cks" inputmode="numeric" value="${h(tot.checks!=null?tot.checks:'')}">
+      <label>Норма чеков (2% от общего количества)</label><input id="pt_norm" inputmode="numeric" value="${h(tot.norm!=null?tot.norm:'')}">
+      <div class="err" id="pt_e"></div>
+      <button class="btn" id="pt_ok">Сохранить</button><button class="btn sec" id="pt_x">Отмена</button></div>`;
+    document.body.appendChild(ov);
+    ov.onclick=e=>{if(e.target===ov)ov.remove()};
+    ov.querySelector('#pt_x').onclick=()=>ov.remove();
+    ov.querySelector('#pt_cks').addEventListener('input',()=>{const v=parseFloat(String(ov.querySelector('#pt_cks').value).replace(',','.'));if(!isNaN(v)&&v>0&&!ov.querySelector('#pt_norm').value)ov.querySelector('#pt_norm').value=String(Math.round(v*0.02));});
+    ov.querySelector('#pt_ok').onclick=async()=>{
+      try{
+        const pnum=v=>{const s=v.trim();return s===''?null:(isNaN(+s)?s:+s);};
+        const ck=pnum(ov.querySelector('#pt_cks').value);
+        let nm=pnum(ov.querySelector('#pt_norm').value);
+        if(nm==null&&typeof ck==='number')nm=Math.round(ck*0.02);
+        const val={rev:pnum(ov.querySelector('#pt_rev').value),avg:pnum(ov.querySelector('#pt_avg').value),krev:pnum(ov.querySelector('#pt_krev').value),checks:ck,norm:nm};
+        await db.ref('plans/'+planMonth+'/total').set(val);
+        ov.remove();toast('Результаты сохранены');
+      }catch(e){ov.querySelector('#pt_e').textContent='Ошибка: '+e.message;}
+    };
+  };/*P42*/
   q('main').querySelectorAll('td.gnamebtn[data-uid]').forEach(td=>td.onclick=()=>{
     const uid=td.dataset.uid;const r=res[uid]||{};
     const ov=document.createElement('div');ov.className='overlay';ov.id='predov';
@@ -2655,8 +2698,8 @@ function renderProfileTab(){
     </div>
   </div>
   <input type="file" id="pf_file" accept="image/*" style="display:none">
-  <label>Имя</label><input id="pf_nm" maxlength="40" value="${h(pf.fname||(pf.name?pf.name.split(' ')[0]:''))}">
-  <label>Фамилия</label><input id="pf_last" maxlength="40" value="${h(pf.lname||'')}">
+  <label>Фамилия</label><input id="pf_last" maxlength="40" value="${h(pf.lname||(pf.name&&pf.name.indexOf(' ')>0?pf.name.split(' ')[0]:''))}">
+  <label>Имя</label><input id="pf_nm" maxlength="40" value="${h(pf.fname||(pf.name&&pf.name.indexOf(' ')>0?pf.name.split(' ').slice(1).join(' '):(pf.name||'')))}"><!--P39-->
   <label>Отчество</label><input id="pf_mid" maxlength="40" value="${h(pf.mname||'')}">
   <label>Город</label><input id="pf_city" maxlength="40" value="${h(pf.city||'')}">
   <label>Почта</label><input id="pf_mail" type="email" maxlength="60" value="${h(pf.mail||'')}">
@@ -2785,7 +2828,7 @@ function logoutTeam(){
 }
 
 if('serviceWorker' in navigator){navigator.serviceWorker.register('./sw.js').catch(()=>{})}
-boot();
+window.__gkGo=boot;/*P38*/
 </script>
 </body>
 </html>
