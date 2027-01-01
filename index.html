@@ -35,7 +35,7 @@ label{font-size:13px;color:var(--muted);display:block;margin:10px 0 6px}
 .err{color:#ff9b95;font-size:14px;min-height:18px;margin-top:6px}
 header.top{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line);flex:0 0 auto}
 header.top .logo{font-weight:700;font-size:17px}
-header.top .online{margin-left:auto;font-size:13px;color:var(--muted)}
+header.top .online{margin-left:auto;font-size:13px;color:var(--muted);cursor:pointer}/*P19*/
 .me{display:flex;align-items:center;gap:8px;cursor:pointer}
 .me .nm{font-size:14px}
 .avatar{width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;color:#06231e;flex:0 0 auto;font-size:14px}
@@ -44,6 +44,7 @@ main{flex:1;min-height:0;display:flex;flex-direction:column}
 nav.tabs{display:flex;border-top:1px solid var(--line);background:var(--panel);padding-bottom:env(safe-area-inset-bottom);flex:0 0 auto}
 nav.tabs button{flex:1;background:none;border:0;color:var(--muted);padding:9px 0 7px;font-size:12px;cursor:pointer;display:flex;flex-direction:column;gap:3px;align-items:center}
 nav.tabs button.act{color:var(--accent)}
+body.kb-open nav.tabs{display:none}/*P18*/
 nav.tabs .ico{font-size:20px;line-height:1}
 .chips{display:flex;gap:8px;overflow-x:auto;padding:10px 12px;border-bottom:1px solid var(--line);flex:0 0 auto;scrollbar-width:none}
 .chips::-webkit-scrollbar{display:none}
@@ -58,7 +59,8 @@ nav.tabs .ico{font-size:20px;line-height:1}
 .msg.own .who{color:#d2f3ec}
 .msg .tm{font-size:11px;opacity:.6;margin-top:2px;text-align:right}
 .bar{display:flex;gap:8px;padding:10px 12px;border-top:1px solid var(--line);flex:0 0 auto;padding-bottom:calc(10px + env(safe-area-inset-bottom)*0)}
-.bar input{flex:1}
+.bar input,.bar textarea{flex:1}
+.bar textarea{resize:none;font-family:inherit;font-size:15px;line-height:1.35;color:var(--text);background:none;border:0;max-height:140px;overflow:auto;min-height:20px}/*P17*/
 .bar button{width:48px;border-radius:12px;background:var(--accent);border:0;color:#06231e;font-size:18px;cursor:pointer}
 .list{flex:1;overflow-y:auto;padding:12px}
 .row{display:flex;align-items:center;gap:12px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px}
@@ -326,7 +328,9 @@ function openProfileModal(pid){
         <span>${avaImg(p,64)}</span>
         <div><div style="font-weight:700;font-size:16px">${h(p.name||'')}</div><div style="color:var(--muted);font-size:14px">${h(p.role||'')}</div></div>
       </div>
-      <label>Дата рождения</label><div>${fmtBirth(p.birth)||'— не указана —'}</div>${p.phone?`<label>Телефон</label><div>${h(p.phone)}</div>`:''}
+      <label>Дата рождения</label><div>${fmtBirth(p.birth)||'— не указана —'}</div><!--P4-->${p.phone?`<label>Телефон</label><div>${h(p.phone)}</div>`:''}${p.city?`<label>Город</label><div>${h(p.city)}</div>`:''}${p.mail?`<label>Почта</label><div>${h(p.mail)}</div>`:''}${p.hired?`<label>Дата трудоустройства</label><div>${fmtBirth(p.hired)}</div>`:''}
+      ${adm?`<label>Дата трудоустройства (изменить)</label><input type="date" id="m_hd" value="${bdVal(p.hired)}">`:''}
+      ${adm?`<button class="btn sec" id="p_char">Характеристика</button>`:''}
       ${adm?`<label>Должность (может менять только управляющий)</label><select id="m_rl">${roleOpts(p)}</select>
       <div class="err" id="p_e"></div>
       <button class="btn" id="p_save">Сохранить должность</button><button class="btn sec" id="p_call">📞 Позвонить</button><!--V7a-->`:'<div class="sub" style="color:var(--muted);font-size:13px;margin-top:6px">Редактирование профиля доступно только его владельцу.</div>'}
@@ -336,10 +340,12 @@ function openProfileModal(pid){
     ov.onclick=e=>{if(e.target===ov)ov.remove()};
     ov.querySelector('#p_x').onclick=()=>ov.remove();
     const cb=ov.querySelector('#p_call');if(cb)cb.onclick=()=>{ov.remove();startCall(pid);};/*V7b*/
-    const sv=ov.querySelector('#p_save');
+    const cb2=ov.querySelector('#p_char');if(cb2)cb2.onclick=()=>charModal(pid);
+    const sv=ov.querySelector('#p_save');/*P5*/
     if(sv)sv.onclick=async()=>{
       try{
         await db.ref('profiles/'+pid+'/role').set(ov.querySelector('#m_rl').value);
+        const _hd=ov.querySelector('#m_hd');if(_hd)await db.ref('profiles/'+pid+'/hired').set(_hd.value||null);
         ov.remove();
         renderShell();updHeader();showView(curView);
         toast('Должность изменена');
@@ -495,7 +501,7 @@ async function initPush(){
 function updPushLast(cid,msg){
   const c=(channels[cid]||{});
   const cname=c.type==='dm'?'Личное сообщение':(c.name||chatTitle(cid)||'Чат');
-  return db.ref('push_last/'+cid).set({name:msg.name,text:msg.text,cid:cid,cname:cname,ts:Date.now()}).catch(()=>{});
+  return db.ref('push_last/'+cid).set({name:msg.name,text:msg.text,cid:cid,cname:cname,nav:'chat/'+cid,by:ME.id,ts:Date.now()/*P22*/}).catch(()=>{});
 }
 async function vapidJwt(aud){
   const now=Math.floor(Date.now()/1000);
@@ -508,7 +514,8 @@ async function vapidJwt(aud){
 }
 async function firePush(cid,msg){
   try{
-    await updPushLast(cid,msg);
+    if(msg&&msg.silent)return;
+    await updPushLast(cid,msg);/*P21*/
     const s=await db.ref('push_subs').get();
     const all=s.val()||{};
     const eps=[];
@@ -965,10 +972,10 @@ function pinPhoneStep(pid){
 }
 
 function loadSnap(){try{return JSON.parse(localStorage.getItem('gk_snap')||'null')}catch(e){return null}}
-function saveSnap(){try{localStorage.setItem('gk_snap',JSON.stringify({t:Date.now(),profiles,channels,chanMsgs,tasks,sched,graphData,kbCloud}))}catch(e){}}
+function saveSnap(){try{localStorage.setItem('gk_snap',JSON.stringify({t:Date.now(),profiles,channels,chanMsgs,tasks,sched,graphData,kbCloud,plansData,sgData/*P9*/}))}catch(e){}}
 function linkex(s){return String(s||'').match(/https?:\/\/[^\s<>"']+/g)||[];}
 function collectMedia(cid){const cl=(channels[cid]||{}).clearedAt||0;const ph=[],fs=[],ln=[];const seen={},seenf={},seenl={};const arr=Object.entries(chanMsgs[cid]||{}).map(function(kv){return Object.assign({},kv[1],{mid:kv[0]});}).sort((a,b)=>(b.ts||0)-(a.ts||0));for(const m of arr){if(!m||m.deleted)continue;if(m.ts&&m.ts<=cl)continue;const md=m.media;if(md){const mm=Array.isArray(md)?md:[md];for(const x of mm){if(!x||!x.url||!x.type)continue;const xi={url:x.url,type:x.type,name:x.name||'',size:x.size||0,mid:m.mid||'',cid:cid};if(x.type==='img'){if(!seen[x.url]){seen[x.url]=1;ph.push(xi);}}else if(!seenf[x.url]){seenf[x.url]=1;fs.push(xi);}}}const ls=linkex(m.text);for(const L of ls){if(!seenl[L]){seenl[L]=1;ln.push(L);}}}return {ph:ph,fs:fs,ln:ln};}/*V19a*/
-function saveMuteIdb(){try{const mp=profiles[ME.id]||{};const mu=mp.muted||{};const list=Object.keys(mu).filter(k=>mu[k]);const rq=indexedDB.open('gkmute',1);rq.onupgradeneeded=()=>{try{rq.result.createObjectStore('s')}catch(e){}};rq.onsuccess=()=>{try{const tx=rq.result.transaction('s','readwrite');tx.objectStore('s').put(list,'list');}catch(e){}};}catch(e){}}
+function saveMuteIdb(){try{const mp=profiles[ME.id]||{};const mu=mp.muted||{};const list=Object.keys(mu).filter(k=>mu[k]);const rq=indexedDB.open('gkmute',1);rq.onupgradeneeded=()=>{try{rq.result.createObjectStore('s')}catch(e){}};rq.onsuccess=()=>{try{const tx=rq.result.transaction('s','readwrite');tx.objectStore('s').put(list,'list');try{tx.objectStore('s').put(ME.id,'uid');}catch(e){}/*P24*/}catch(e){}};}catch(e){}}
 function openChatInfo(cid){
  const c=channels[cid]||{};
  const ov=document.createElement('div');ov.className='overlay';ov.id='cinfoov';
@@ -1055,7 +1062,7 @@ function mediaMenu(x){
 }/*V19e*/
 function updChatHead(){const nm=q('chnm');if(nm){nm.textContent=chatTitle(curCid);const sb=q('chsub');if(sb)sb.textContent=subTitle(curCid);}const av=q('chav');if(av)av.innerHTML=chatAvatar(curCid,36);}
 function enter(){
-  const _sn=loadSnap();if(_sn){try{profiles=_sn.profiles||{};channels=_sn.channels||{};chanMsgs=_sn.chanMsgs||{};for(const _k in chanMsgs){let _b=null;for(const _k2 in chanMsgs[_k]){const _m=chanMsgs[_k][_k2];if(_m&&_m.ts&&(!_b||_m.ts>_b.ts))_b=Object.assign({},_m,{mid:_k2});}lastMsgs[_k]=_b;}tasks=_sn.tasks||{};sched=_sn.sched||{};graphData=_sn.graphData||{};kbCloud=_sn.kbCloud||{};}catch(e){}}
+  const _sn=loadSnap();if(_sn){try{profiles=_sn.profiles||{};channels=_sn.channels||{};chanMsgs=_sn.chanMsgs||{};for(const _k in chanMsgs){let _b=null;for(const _k2 in chanMsgs[_k]){const _m=chanMsgs[_k][_k2];if(_m&&_m.ts&&(!_b||_m.ts>_b.ts))_b=Object.assign({},_m,{mid:_k2});}lastMsgs[_k]=_b;}tasks=_sn.tasks||{};sched=_sn.sched||{};graphData=_sn.graphData||{};kbCloud=_sn.kbCloud||{};plansData=_sn.plansData||{};sgData=_sn.sgData||{};/*P10*/}catch(e){}}
   if(hb)clearInterval(hb);
   if(tick)clearInterval(tick);
   const beat=()=>{try{db.ref('profiles/'+ME.id+'/lastSeen').set(Date.now())}catch(e){}};
@@ -1080,6 +1087,9 @@ function enter(){
   schedTimer=setInterval(tickSched,30000);
   kbRef=db.ref('kb');
   kbRef.on('value',s=>{kbCloud=s.val()||{};saveSnap();if(curView==='kb')renderKb();});
+  db.ref('plans').on('value',s=>{plansData=s.val()||{};saveSnap();if(curView==='plans')renderPlans();});
+  db.ref('sg').on('value',s=>{sgData=s.val()||{};saveSnap();if(curView==='sg')renderSG();});
+  db.ref('.info/connected').on('value',s=>{connOk=!!s.val();updConn();});/*P11*/
   graphRef=db.ref('graph');
   graphRef.on('value',s=>{const v=s.val()||{};graphData={};for(const t of GRAPH_TABS){graphData[t.id]={w:gsortWeeks(v[t.id]&&v[t.id].weeks)};}if(curView==='graph')renderGraph();saveSnap();});
   tasksRef=db.ref('tasks');
@@ -1089,14 +1099,18 @@ function enter(){
   renderShell();
   showView('chat');
   setupCallWatch();/*V8*/
+  applyGo();
+  saveMuteIdb();
   initPush();
-  try{if(navigator.clearAppBadge)navigator.clearAppBadge();}catch(e){}
+  try{if(navigator.clearAppBadge)navigator.clearAppBadge();}catch(e){}/*P25*/
 }
 
 function updHeader(){
   const el=q('online');if(!el)return;
+  el.style.cursor='pointer';el.title='Кто в сети';
   if(!navigator.onLine){el.textContent='⚠ Не в сети';el.style.color='var(--danger)';return;}
-  el.style.color='';
+  if(connOk===false){el.textContent='📶 Плохая связь';el.style.color='#f2a33c';return;}
+  el.style.color='';/*P29*/
   const now=Date.now();
   const n=Object.values(profiles).filter(p=>now-(p.lastSeen||0)<120000).length;
   el.textContent='🟢 '+n+' в сети';
@@ -1109,6 +1123,7 @@ function renderShell(){
     <main id="main"></main>
     <nav class="tabs">${['menu'].concat(qOrder()).concat(['profile']).map(navBtnHtml).join('')}</nav></div>`;
   updChatBadge();
+  const onb=q('online');if(onb)onb.onclick=()=>{if(Date.now()<dragEndT)return;openOnlineModal();/*P28*/};
   const nb=q('menubtn');if(nb)nb.onclick=()=>{if(Date.now()<dragEndT)return;openDrawer();};
   const mb=q('matrixbtn');if(mb)mb.onclick=()=>{inChat=false;inTask=false;window.open(MATRIX_URL,'_blank');};
   document.querySelectorAll('nav.tabs button').forEach(b=>{if(b.id==='matrixbtn'||b.id==='menubtn')return;b.onclick=()=>{if(Date.now()<dragEndT)return;inChat=false;if(inTask){inTask=false;curTask=null;}showView(b.dataset.v);};});
@@ -1186,6 +1201,7 @@ function rowDialog(w,ri){
   const ov=document.createElement('div');ov.className='overlay';ov.id='rdov';
   ov.innerHTML=`<div class="modal"><h1 style="font-size:16px">Строка сотрудника</h1>
    <label>Имя</label><input id="rd_name" value="${h(row.n||'')}" maxlength="40">
+   <label>Привязать к сотруднику</label><select id="rd_uid"><option value="">— не привязана —</option>${Object.entries(profiles).map(([pid2,p2])=>`<option value="${pid2}"${row.uid===pid2?' selected':''}>${h(p2.name||'')}</option>`).join('')}</select><!--P32-->
    <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
      <button class="btn" id="rd_ok" style="flex:1;min-width:120px">Сохранить</button>
      <button class="btn sec" id="rd_x" style="flex:1;min-width:100px">Отмена</button>
@@ -1197,9 +1213,10 @@ function rowDialog(w,ri){
   ov.onclick=e=>{if(e.target===ov)close();};
   q('rd_ok').onclick=()=>{
     const nm=q('rd_name').value.trim();
+    const uv=q('rd_uid')?q('rd_uid').value:'';
     const arr=(w.rows||[]).slice();
-    arr[ri]=Object.assign({},arr[ri],{n:nm});
-    saveGraphRows(w,arr);close();
+    arr[ri]=Object.assign({},arr[ri],{n:(uv&&profiles[uv])?profiles[uv].name:nm,uid:uv||null});
+    saveGraphRows(w,arr);close();/*P33*/
   };
   q('rd_del').onclick=()=>{
     const arr=(w.rows||[]).slice();arr.splice(ri,1);
@@ -1248,7 +1265,8 @@ function gtableHtml(w){
   const todayIdx=(w.d||[]).findIndex(dd=>{const dt=new Date(st.getFullYear(),st.getMonth(),Number(dd));return dt.toDateString()===now.toDateString();});
   const myNorm=(ME.name||'').toLowerCase().replace(/\s+/g,' ').trim();
   let meIdx=-1,meSurf=-1;
-  (w.rows||[]).forEach((rw,i)=>{const n=(rw.n||'').toLowerCase().replace(/\s+/g,' ').trim();if(n===myNorm)meIdx=i;});
+  (w.rows||[]).forEach((rw,i)=>{if(rw.uid===ME.id){meIdx=i;return;}});
+  (w.rows||[]).forEach((rw,i)=>{const n=(rw.n||'').toLowerCase().replace(/\s+/g,' ').trim();if(n===myNorm&&meIdx<0)meIdx=i;});/*P34*/
   if(meIdx<0)(w.rows||[]).forEach((rw,i)=>{if(meSurf<0&&(rw.n||'').toLowerCase().replace(/\s+/g,' ').trim().split(' ')[0]===myNorm.split(' ')[0])meSurf=i;});
   if(meIdx<0)meIdx=meSurf;
   return `<tr><th class="gname"></th>${(w.d||[]).map((dd,i)=>`<th class="${i===todayIdx?'gtoday':''}">${['Пн','Вт','Ср','Чт','Пт','Сб','Вс'][i]}<br>${h(dd)}</th>`).join('')}</tr>`
@@ -1321,7 +1339,7 @@ function renderGraph(){
 
 // ===== Меню, панель быстрого доступа, задачи =====
 const MATRIX_URL='https://danilbatinow.github.io/garden-matritsa/';
-const SECTIONS=[{id:'profiles',label:'Сотрудники',ico:'👥'},{id:'kb',label:'Знания',ico:'📚'},{id:'plans',label:'Планы',ico:'🗓️'},{id:'matrix',label:'Матрица',ico:'📊'},{id:'tasks',label:'Задачи',ico:'✅'}];
+const SECTIONS=[{id:'profiles',label:'Сотрудники',ico:'👥'},{id:'kb',label:'Знания',ico:'📚'},{id:'plans',label:'Планы',ico:'🗓️'},{id:'sg',label:'Тайный гость',ico:'🕵️'}/*P6*/,{id:'matrix',label:'Матрица',ico:'📊'},{id:'tasks',label:'Задачи',ico:'✅'}];
 const QSEC=SECTIONS.map(s=>s.id);const QMAXMID=5;
 let dragEndT=0,dragQ=null,tasks={},tasksRef=null,taskMsgRefs={},taskMsgs={},taskUnread={},taskUnreadTotal=0,taskOverdue=0,taskSchedTimer=null,curTask=null,inTask=false;
 function qOrder(){let o;try{o=JSON.parse(localStorage.getItem('gk_qorder'));}catch(e){}if(!Array.isArray(o))o=['chat','profiles','tasks','graph'];o=o.filter(id=>['chat','graph'].includes(id)||QSEC.includes(id));o=o.filter(function(id,qi){return o.indexOf(id)===qi;});while(o.length>QMAXMID){let qd=-1;for(let qj=o.length-1;qj>=0;qj--){if(!['chat','graph'].includes(o[qj])){qd=qj;break;}}if(qd<0)break;o.splice(qd,1);}return o.length?o:['chat','profiles','tasks','graph'];}
@@ -1342,9 +1360,9 @@ function beginQDrag(kind,id,el,x,y){const gh=document.createElement('div');gh.cl
 function moveQGhost(x,y){if(!dragQ||!dragQ.ghost)return;dragQ.ghost.style.left=(x-38)+'px';dragQ.ghost.style.top=(y-30)+'px';}
 function barInsertPos(x,excludeEl){const nav=document.querySelector('nav.tabs');if(!nav)return null;const btns=Array.from(nav.querySelectorAll('button')).filter(b=>b!==excludeEl);let i=0;for(;i<btns.length;i++){const r=btns[i].getBoundingClientRect();if(x<r.left+r.width/2)break;}return {btns:btns,i:Math.max(1,Math.min(i,btns.length-1))};}
 function barReorder(x){if(!dragQ||dragQ.kind!=='bar')return;const pos=barInsertPos(x,dragQ.el);if(!pos)return;const nav=document.querySelector('nav.tabs');const ref=pos.btns[pos.i];if(ref&&ref.parentNode===nav)nav.insertBefore(dragQ.el,ref);}
-function drawerDrop(x,y,commit,dq){const D=dq||dragQ;if(!D||qOrder().length>=QMAXMID)return;const pos=barInsertPos(x,null);const nav=document.querySelector('nav.tabs');if(!nav)return;let mark=nav.querySelector('.qins');if(!pos){if(mark)mark.remove();return;}if(!mark){mark=document.createElement('span');mark.className='qins';}nav.insertBefore(mark,pos.btns[pos.i]);if(!commit)return;const ids=pos.btns.map(btnIdOf);ids.splice(pos.i,0,D.id);saveQOrder(ids.slice(1,-1));if(D.el&&D.el.parentNode)D.el.remove();renderShell();recountTasks();updChatBadge();const _ov=q('drawov');if(_ov)_ov.remove();}
+function drawerDrop(x,y,commit,dq){const D=dq||dragQ;if(!D||qOrder().length>=QMAXMID)return;const pos=barInsertPos(x,null);const nav=document.querySelector('nav.tabs');if(!nav)return;let mark=nav.querySelector('.qins');if(!pos){if(mark)mark.remove();return;}if(!mark){mark=document.createElement('span');mark.className='qins';}nav.insertBefore(mark,pos.btns[pos.i]);if(!commit)return;const ids=pos.btns.map(btnIdOf);ids.splice(pos.i,0,D.id);saveQOrder(ids.slice(1,-1));if(D.el&&D.el.parentNode)D.el.remove();renderShell();recountTasks();updChatBadge();if(SECTIONS.some(s=>s.id===D.id))showView(D.id);/*P26*/const _ov=q('drawov');if(_ov)_ov.remove();}
 function commitBar(){const ids=Array.from(document.querySelectorAll('nav.tabs button')).map(btnIdOf).filter(Boolean);if(!ids.length||ids[0]!=='menu')return;saveQOrder(ids.slice(1,-1));renderShell();}
-function askRemoveBar(id){const s=secMeta(id);askDialog({title:'Раздел «'+s.label+'»',text:'Убрать с панели быстрого доступа в меню?'},[{label:'Убрать в меню',danger:true,fn:()=>{saveQOrder(qOrder().filter(x=>x!==id));renderShell();recountTasks();updChatBadge();}},{label:'Отмена',fn:()=>{}}]);}
+function askRemoveBar(id){const s=secMeta(id);askDialog({title:'Раздел «'+s.label+'»',text:'Убрать с панели быстрого доступа в меню?'},[{label:'Убрать в меню',danger:true,fn:()=>{saveQOrder(qOrder().filter(x=>x!==id));renderShell();recountTasks();updChatBadge();document.querySelectorAll('nav.tabs button').forEach(b=>b.classList.toggle('act',b.dataset.v===curView));}/*P27*/},{label:'Отмена',fn:()=>{}}]);}
 function bindBarGestures(){const nav=document.querySelector('nav.tabs');if(!nav||nav._bq)return;nav._bq=true;let timer=null,pend=null;const cancel=()=>{if(timer){clearTimeout(timer);timer=null;}pend=null;};nav.addEventListener('pointerdown',e=>{if(Date.now()<dragEndT)return;const b=e.target.closest('button');if(!b)return;const id=btnIdOf(b);if(!id||id==='menu'||id==='profile')return;pend={id:id,el:b,x:e.clientX,y:e.clientY};timer=setTimeout(()=>{timer=null;if(!pend)return;const p=pend;pend=null;beginQDrag('bar',p.id,p.el,p.x,p.y);},450);},{passive:true});nav.addEventListener('pointerup',cancel,{passive:true});nav.addEventListener('pointercancel',cancel,{passive:true});nav.addEventListener('pointerleave',cancel,{passive:true});}
 document.addEventListener('touchmove',e=>{if(dragQ)e.preventDefault();},{passive:false});
 window.addEventListener('pointermove',e=>{if(!dragQ)return;if(Math.abs(e.clientX-dragQ.sx)>6||Math.abs(e.clientY-dragQ.sy)>6)dragQ.moved=true;moveQGhost(e.clientX,e.clientY);if(dragQ.kind==='bar')barReorder(e.clientX);else drawerDrop(e.clientX,e.clientY,false);},{passive:false});
@@ -1547,7 +1565,7 @@ function renderTaskView(){
 }
 async function pushUsers(uids,key,name,text,cname){
  try{
-  await db.ref('push_last/'+key).set({name:name,text:text,cname:cname||'Задачи',ts:Date.now()}).catch(()=>{});
+  await db.ref('push_last/'+key).set({name:name,text:text,cname:cname||'Задачи',nav:key.indexOf('task_')===0?'task/'+key.slice(5):'',by:ME.id,ts:Date.now()/*P23*/}).catch(()=>{});
   const s=await db.ref('push_subs').get();
   const all=s.val()||{};const eps=[];
   for(const uid of uids){
@@ -1585,6 +1603,9 @@ function tickTasks(){
 
 const KB_DATA=[{id:'kb_help',cat:'Инструкция',title:'Как пользоваться базой знаний',tags:'знания поиск статьи инструкция',body:'Это встроенная база знаний кофейни «Океан».\n\n• Статьи хранятся прямо в приложении и доступны даже без интернета.\n• Найти нужное можно через поиск по названию и тексту статьи.\n• Управляющий и заместитель управляющего могут добавлять и редактировать статьи.\n\nНовая статья: кнопка «＋ Статья».'}];
 let kbCloud={},kbRef=null;
+let plansData={},sgData={},planMonth=null,sgMonth=null,connOk=true,outq=[];
+try{outq=JSON.parse(localStorage.getItem('gk_outq')||'[]')}catch(e){}
+let navStack=[],navBack=false,_sendHoldT=null,_sendHoldDone=false;/*P8*/
 function kbAll(){const out=KB_DATA.map(x=>Object.assign({},x));for(const id in kbCloud){const v=kbCloud[id];if(!v)continue;const i=out.findIndex(x=>x.id===id);if(i>=0)out[i]=v;else out.push(v);}return out.filter(x=>x&&x.title);}
 function renderKb(fq,fcat){
  fq=fq||'';fcat=fcat||'';
@@ -1861,8 +1882,240 @@ async function transcribeVoice(mid,url,btn){
     trBusy=false;if(btn)btn.textContent=old||'📝';
   }
 }/*V17*/
+// ===== v28: онлайн-список, характеристика, планы, тайный гость, очередь, навигация =====
+const MONTHS_N=['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
+function monthName(k){if(!/^\d{4}-\d{2}$/.test(k||''))return String(k||'');const a=k.split('-');return MONTHS_N[+a[1]-1]+' '+a[0];}
+function curMonthKey(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');}
+function saveOutq(){try{localStorage.setItem('gk_outq',JSON.stringify(outq))}catch(e){}}
+function queueOut(text){
+  const it={cid:curCid,uid:ME.id,name:ME.name,text:String(text).slice(0,2000),ts:Date.now()};
+  outq.push(it);saveOutq();
+  toast('Нет связи — отправится, когда появится интернет');
+  if(inChat&&curCid===it.cid)renderMsgsFromCache(q('msgs'));
+}
+async function flushOutq(){
+  if(!outq.length||!db)return;
+  const items=outq.slice();outq=[];saveOutq();
+  for(const it of items){
+    try{
+      const msg={uid:it.uid,name:it.name,text:it.text,ts:it.ts};
+      await db.ref('chat/'+it.cid).push().set(msg);
+      updPushLast(it.cid,msg);firePush(it.cid,msg);
+      if(inChat&&curCid===it.cid)renderMsgsFromCache(q('msgs'));
+    }catch(e){outq.push(it);saveOutq();break;}
+  }
+}
+function updConn(){updHeader();if(connOk)flushOutq();}
+function pushNav(tag){
+  if(!tag)return;
+  if(navBack){navStack.push(tag);return;}
+  if(navStack.length&&navStack[navStack.length-1]===tag)return;
+  navStack.push(tag);
+  try{history.pushState({gk:tag},'')}catch(e){}
+}
+function restoreNav(tag){
+  navBack=true;
+  try{
+    if(tag&&tag.indexOf('c:')===0){const c=tag.slice(2);
+      if(channels[c]){if(curView!=='chat'){inChat=false;showView('chat');}openChat(c);}else{inChat=false;showView('chat');}
+      return;}
+    if(tag&&tag.indexOf('t:')===0){const t2=tag.slice(2);showView('tasks');if(tasks[t2])openTask(t2);return;}
+    if(tag&&tag.indexOf('v:')===0){inChat=false;if(inTask){inTask=false;curTask=null;}showView(tag.slice(2));return;}
+  }finally{navBack=false;}
+}
+window.addEventListener('popstate',e=>{
+  if(e.state&&e.state.gk){
+    while(navStack.length&&navStack[navStack.length-1]!==e.state.gk)navStack.pop();
+    if(!navStack.length)navStack=[e.state.gk];
+    restoreNav(e.state.gk);
+  }
+});
+function applyGo(){
+  let gp=null;
+  navBack=false;
+  try{const sp=new URLSearchParams(location.search);gp=sp.get('go');if(gp){sp.delete('go');history.replaceState(history.state,'',location.pathname+(sp.toString()?'?'+sp.toString():''));}}catch(e){}
+  if(!gp)gp=localStorage.getItem('gk_go')||'';
+  if(!gp)return;
+  localStorage.removeItem('gk_go');
+  if(gp.indexOf('chat/')===0){const c=gp.slice(5);if(channels[c]){showView('chat');openChat(c);}else showView('chat');}
+  else if(gp.indexOf('task/')===0){showView('tasks');const t2=gp.slice(5);if(tasks[t2])openTask(t2);}
+  else if(gp.indexOf('v/')===0)showView(gp.slice(2));
+}
+window.addEventListener('message',ev=>{
+  const d=ev&&ev.data;
+  if(d&&d.type==='gk_go'&&d.nav){try{localStorage.setItem('gk_go',d.nav);}catch(e){}applyGo();}
+});
+function openOnlineModal(){
+  const now=Date.now();
+  const items=Object.entries(profiles).map(([id,p])=>[id,p,now-(p.lastSeen||0)<120000]);
+  items.sort((a,b)=>(b[2]?1:0)-(a[2]?1:0)||String(a[1].name||'').localeCompare(String(b[1].name||''),'ru'));
+  const ov=document.createElement('div');ov.className='overlay';ov.id='onlov';
+  ov.innerHTML=`<div class="modal"><h1 style="font-size:18px">Сотрудники онлайн</h1>
+    <div style="max-height:340px;overflow:auto;text-align:left">
+    ${items.map(([id,p,on])=>`<div class="cirow" data-uid="${id}"><span class="dot ${on?'on':''}"></span>${avaImg(p,36)}<span class="info" style="min-width:0"><span class="nm">${h(p.name||'?')}</span><br><span class="rl">${h(p.role||'')}</span></span><span class="ls">${on?'в сети':p.lastSeen?'был(а) '+rel(p.lastSeen):'—'}</span></div>`).join('')||'<div class="sub">Пока никого</div>'}
+    </div><button class="btn sec" id="onl_x" style="width:100%">Закрыть</button></div>`;
+  document.body.appendChild(ov);
+  ov.onclick=e=>{if(e.target===ov)ov.remove()};
+  ov.querySelector('#onl_x').onclick=()=>ov.remove();
+  ov.querySelectorAll('.cirow').forEach(r=>r.onclick=()=>{const u=r.dataset.uid;ov.remove();if(u===ME.id)showView('profile');else openProfileModal(u);});
+}
+function charModal(pid){
+  const p=profiles[pid]||{};
+  const own=pid===ME.id;
+  if(!(isAdm()||own))return;
+  const canEdit=isAdm();
+  const ov=document.createElement('div');ov.className='overlay';ov.id='chrov';
+  ov.innerHTML=`<div class="modal"><h1 style="font-size:18px">Характеристика · ${h(p.name||'')}</h1>
+  <label>${canEdit?'Заполняет управляющий':'Заполнил управляющий'}</label>
+  <textarea id="chr_t" rows="8" maxlength="4000" placeholder="Текст характеристики…" ${canEdit?'':'disabled'}>${h(p.char||'')}</textarea>
+  ${canEdit?'<div class="err" id="chr_e"></div><button class="btn" id="chr_ok" style="width:100%">Сохранить</button>':''}
+  <button class="btn sec" id="chr_x" style="width:100%;margin-top:8px">Закрыть</button></div>`;
+  document.body.appendChild(ov);
+  ov.onclick=e=>{if(e.target===ov)ov.remove()};
+  ov.querySelector('#chr_x').onclick=()=>ov.remove();
+  if(canEdit)ov.querySelector('#chr_ok').onclick=async()=>{try{await db.ref('profiles/'+pid+'/char').set(ov.querySelector('#chr_t').value.trim());ov.remove();toast('Характеристика сохранена');}catch(e){ov.querySelector('#chr_e').textContent='Ошибка: '+e.message;}};
+}
+function sendHoldMenu(){
+  const txt=q('txt')?(q('txt').value||'').trim():'';
+  if(!txt){toast('Введите сообщение');return;}
+  const ov=document.createElement('div');ov.className='overlay';ov.id='shov';
+  ov.innerHTML=`<div class="modal"><h1 style="font-size:16px">Отправка</h1>
+   <div class="sub" style="text-align:left;white-space:pre-wrap;margin:0 0 10px">${h(txt).slice(0,160)}</div>
+   <button class="btn" id="sh_sch" style="width:100%">⏰ Отправить отложенное</button>
+   <button class="btn" id="sh_sil" style="width:100%;margin-top:8px">🔇 Отправить без звука</button>
+   <button class="btn sec" id="sh_x" style="width:100%;margin-top:8px">Отмена</button></div>`;
+  document.body.appendChild(ov);
+  ov.onclick=e=>{if(e.target===ov)ov.remove()};
+  ov.querySelector('#sh_x').onclick=()=>ov.remove();
+  ov.querySelector('#sh_sch').onclick=()=>{ov.remove();schedModal();};
+  ov.querySelector('#sh_sil').onclick=()=>{ov.remove();window._silentSend=true;send();};
+}
+function micMenu(){
+  const ov=document.createElement('div');ov.className='overlay';ov.id='mmov';
+  ov.innerHTML=`<div class="modal"><h1 style="font-size:16px">Запись</h1>
+   <button class="btn" id="mm_v" style="width:100%">🎤 Записать голосовое</button>
+   <button class="btn sec" id="mm_c" style="width:100%;margin-top:8px">⬜ Записать квадрат</button>
+   <button class="btn sec" id="mm_x" style="width:100%;margin-top:8px">Отмена</button></div>`;
+  document.body.appendChild(ov);
+  ov.onclick=e=>{if(e.target===ov)ov.remove()};
+  ov.querySelector('#mm_x').onclick=()=>ov.remove();
+  ov.querySelector('#mm_v').onclick=()=>{ov.remove();toggleVoiceRec();};
+  ov.querySelector('#mm_c').onclick=()=>{ov.remove();cameraModal('circle');};
+}
+function renderPlans(){
+  const adm=isAdm();
+  const keys=Object.keys(plansData).filter(k=>/^\d{4}-\d{2}$/.test(k)).sort();
+  if(planMonth==null||keys.indexOf(planMonth)<0)planMonth=curMonthKey();
+  const allM=Array.from(new Set(keys.concat([curMonthKey(),planMonth]))).sort();
+  const d=plansData[planMonth]||{};
+  const plan=d.plan||{};
+  const res=d.res||{};
+  const fmt=n=>(n==null||n==='')?'—':String(n);
+  q('main').innerHTML=`<div class="list">
+   <div style="display:flex;align-items:center;gap:8px;margin:2px 0 10px">
+     <button class="btn sec" id="pl_l" style="width:auto;padding:8px 14px">‹</button>
+     <div style="flex:1;text-align:center;font-weight:600">${monthName(planMonth)}</div>
+     <button class="btn sec" id="pl_r" style="width:auto;padding:8px 14px">›</button>
+   </div>
+   <div class="row" style="flex-direction:column;align-items:stretch;gap:6px;${adm?'cursor:pointer':''}" id="plan_card">
+     <b>План</b>
+     <div style="display:flex;gap:12px;flex-wrap:wrap">
+       <span class="ls">План месяца: <b style="color:var(--text)">${fmt(plan.month)}</b></span>
+       <span class="ls">План среднего: <b style="color:var(--text)">${fmt(plan.avg)}</b></span>
+       <span class="ls">План кухни: <b style="color:var(--text)">${fmt(plan.kitchen)}</b></span>
+     </div>
+   </div>
+   <div style="overflow-x:auto"><table class="gtable" style="min-width:520px">
+     <tr><th class="gname">Сотрудник</th><th>Выручка</th><th>Чеков</th><th>Ср. чек</th><th>Почасовка</th><th>Зарплата</th></tr>
+     ${Object.entries(profiles).sort((a,b)=>String(a[1].name||'').localeCompare(String(b[1].name||''),'ru')).map(([id,p])=>{const r=res[id]||{};return `<tr><td class="gname${adm?' gnamebtn':''}" data-uid="${id}">${h(p.name||'')}</td><td>${fmt(r.rev)}</td><td>${fmt(r.checks)}</td><td>${fmt(r.avg)}</td><td>${fmt(r.hourly)}</td><td>${fmt(r.salary)}</td></tr>`;}).join('')}
+   </table></div>
+   <div class="sub" style="margin-top:8px">${adm?'Нажмите на план или строку сотрудника, чтобы изменить данные.':'Данные заполняет управляющий.'}</div>
+  </div>`;
+  q('pl_l').onclick=()=>{const i=allM.indexOf(planMonth);if(i>0){planMonth=allM[i-1];renderPlans();}};
+  q('pl_r').onclick=()=>{const i=allM.indexOf(planMonth);if(i<allM.length-1){planMonth=allM[i+1];renderPlans();}};
+  if(!adm)return;
+  q('plan_card').onclick=()=>{
+    const ov=document.createElement('div');ov.className='overlay';ov.id='pcdov';
+    ov.innerHTML=`<div class="modal"><h1 style="font-size:16px">План · ${monthName(planMonth)}</h1>
+      <label>План месяца</label><input id="pc_m" inputmode="decimal" value="${h(plan.month!=null?plan.month:'')}">
+      <label>План среднего</label><input id="pc_a" inputmode="decimal" value="${h(plan.avg!=null?plan.avg:'')}">
+      <label>План кухни</label><input id="pc_k" inputmode="decimal" value="${h(plan.kitchen!=null?plan.kitchen:'')}">
+      <div class="err" id="pc_e"></div>
+      <button class="btn" id="pc_ok">Сохранить</button><button class="btn sec" id="pc_x">Отмена</button></div>`;
+    document.body.appendChild(ov);
+    ov.onclick=e=>{if(e.target===ov)ov.remove()};
+    ov.querySelector('#pc_x').onclick=()=>ov.remove();
+    ov.querySelector('#pc_ok').onclick=async()=>{
+      try{
+        const pnum=v=>{const s=v.trim();return s===''?null:(isNaN(+s)?s:+s);};
+        const val={month:pnum(ov.querySelector('#pc_m').value),avg:pnum(ov.querySelector('#pc_a').value),kitchen:pnum(ov.querySelector('#pc_k').value)};
+        await db.ref('plans/'+planMonth+'/plan').set(val);
+        ov.remove();toast('План сохранён');
+      }catch(e){ov.querySelector('#pc_e').textContent='Ошибка: '+e.message;}
+    };
+  };
+  q('main').querySelectorAll('td.gnamebtn[data-uid]').forEach(td=>td.onclick=()=>{
+    const uid=td.dataset.uid;const r=res[uid]||{};
+    const ov=document.createElement('div');ov.className='overlay';ov.id='predov';
+    ov.innerHTML=`<div class="modal"><h1 style="font-size:16px">${h((profiles[uid]||{}).name||'')} · результаты</h1>
+      <label>Личная выручка</label><input id="pr_rev" inputmode="decimal" value="${h(r.rev!=null?r.rev:'')}">
+      <label>Количество чеков</label><input id="pr_cks" inputmode="numeric" value="${h(r.checks!=null?r.checks:'')}">
+      <label>Средний чек</label><input id="pr_avg" inputmode="decimal" value="${h(r.avg!=null?r.avg:'')}">
+      <label>Почасовка</label><input id="pr_hou" inputmode="decimal" value="${h(r.hourly!=null?r.hourly:'')}">
+      <label>Зарплата</label><input id="pr_sal" inputmode="decimal" value="${h(r.salary!=null?r.salary:'')}">
+      <div class="err" id="pr_e"></div>
+      <button class="btn" id="pr_ok">Сохранить</button><button class="btn sec" id="pr_x">Отмена</button></div>`;
+    document.body.appendChild(ov);
+    ov.onclick=e=>{if(e.target===ov)ov.remove()};
+    ov.querySelector('#pr_x').onclick=()=>ov.remove();
+    ov.querySelector('#pr_ok').onclick=async()=>{
+      try{
+        const pnum=v=>{const s=v.trim();return s===''?null:(isNaN(+s)?s:+s);};
+        const val={rev:pnum(ov.querySelector('#pr_rev').value),checks:pnum(ov.querySelector('#pr_cks').value),avg:pnum(ov.querySelector('#pr_avg').value),hourly:pnum(ov.querySelector('#pr_hou').value),salary:pnum(ov.querySelector('#pr_sal').value)};
+        await db.ref('plans/'+planMonth+'/res/'+uid).set(val);
+        ov.remove();toast('Результаты сохранены');
+      }catch(e){ov.querySelector('#pr_e').textContent='Ошибка: '+e.message;}
+    };
+  });
+}
+function sgIcon(tp){return (tp==='img')?'🖼':(tp==='video'||tp==='circle')?'🎥':(tp==='audio'||tp==='voice')?'🎙':'📄';}
+function renderSG(){
+  const adm=isAdm();
+  const months=Object.keys(sgData).filter(k=>/^\d{4}-\d{2}$/.test(k)).sort();
+  if(!sgMonth||months.indexOf(sgMonth)<0)sgMonth=curMonthKey();
+  const allM=Array.from(new Set(months.concat([curMonthKey(),sgMonth]))).sort();
+  const items=Object.entries(sgData[sgMonth]||{}).sort((a,b)=>(b[1].ts||0)-(a[1].ts||0));
+  q('main').innerHTML=`<div class="list">
+   <div style="display:flex;align-items:center;gap:8px;margin:2px 0 10px">
+     <button class="btn sec" id="sg_l" style="width:auto;padding:8px 14px">‹</button>
+     <div style="flex:1;text-align:center;font-weight:600">${monthName(sgMonth)}</div>
+     <button class="btn sec" id="sg_r" style="width:auto;padding:8px 14px">›</button>
+   </div>
+   ${adm?'<button class="btn" id="sg_up" style="width:auto;padding:8px 14px;margin-bottom:8px">📎 Загрузить тайник</button>':''}
+   ${items.map(([k,x])=>`<div class="row" data-k="${k}" style="align-items:center"><span style="font-size:22px">${sgIcon(x.type)}</span><span class="info" style="min-width:0"><span class="nm">${h(x.name||'Файл')}</span><br><span class="ls">${x.size?fmtSize(x.size)+' · ':''}${x.ts?new Date(x.ts).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):''}${x.by?' · '+h((profiles[x.by]||{}).name||''):''}</span></span><a class="iconbtn" href="${h(x.url||'#')}" target="_blank" rel="noopener" title="Открыть">↗</a>${adm?`<span class="iconbtn sgdel" data-k="${k}" title="Удалить">✕</span>`:''}</div>`).join('')||'<div class="sub">В этом месяце пока ничего нет</div>'}
+  </div>`;
+  q('sg_l').onclick=()=>{const i=allM.indexOf(sgMonth);if(i>0){sgMonth=allM[i-1];renderSG();}};
+  q('sg_r').onclick=()=>{const i=allM.indexOf(sgMonth);if(i<allM.length-1){sgMonth=allM[i+1];renderSG();}};
+  const up=q('sg_up');
+  if(up)up.onclick=()=>{
+    const inp=document.createElement('input');inp.type='file';inp.multiple=true;
+    inp.onchange=async()=>{
+      const fs=Array.from(inp.files||[]);if(!fs.length)return;
+      for(let i=0;i<fs.length;i++){
+        try{
+          const up2=await upl(fs[i],p=>setUpl('Загрузка тайника'+(fs.length>1?' ('+(i+1)+'/'+fs.length+')':'')+': '+p+'%'));
+          await db.ref('sg/'+sgMonth+'/'+newId()).set({url:up2.url,key:up2.key,name:fs[i].name||'файл',mime:fs[i].type||'',size:fs[i].size||0,type:mType(fs[i]),by:ME.id,ts:Date.now()});
+        }catch(e){toast('Не загрузилось: '+((e&&e.message)||e));break;}
+      }
+      setUpl('');toast('Загружено');
+    };
+    inp.click();
+  };
+  q('main').querySelectorAll('.sgdel').forEach(b=>b.onclick=e=>{e.stopPropagation();askDialog({title:'Удалить тайник?',text:'Файл исчезнет из раздела навсегда.'},[{label:'Удалить',danger:true,fn:()=>{db.ref('sg/'+sgMonth+'/'+b.dataset.k).remove();}},{label:'Отмена',fn:()=>{}}]);});
+}
+/*P12*/
 function showView(v){
-  curView=v;
+  /*P13*/curView=v;pushNav('v:'+v);
   document.querySelectorAll('nav.tabs button').forEach(b=>b.classList.toggle('act',b.dataset.v===v));
   if(chatRef){chatRef.off();chatRef=null;}
   if(v==='chat'){inChat=false;renderChatList();}
@@ -1871,13 +2124,15 @@ function showView(v){
   else if(v==='graph'){renderGraph();}
   else if(v==='tasks'){renderTasks();}
   else if(v==='kb'){renderKb();}
-  else{q('main').innerHTML='<div class="soon"><div style="font-size:40px">🗓️</div><b style="color:var(--text)">Планы</b><div>Смены, задачи и напоминания команды.</div><i>Добавим в следующей версии</i></div>';}
+  else if(v==='plans'){renderPlans();}
+  else if(v==='sg'){renderSG();}/*P7*/
+  else{q('main').innerHTML='<div class="soon"><div style="font-size:40px">📭</div><b style="color:var(--text)">Раздел в разработке</b><div>Появится в следующей версии.</div></div>';}
 }
 
 function renderChatView(){
   q('main').innerHTML=`<div class="chathead"><button class="iconbtn" id="bk" title="К списку чатов">‹</button><span id="chav"></span><span class="chinfo"><span class="chnm" id="chnm"></span><span class="chsub" id="chsub"></span></span><button class="iconbtn" id="clr" title="Очистить чат">🧹</button></div>
   <div id="msgs"></div>
-  <div class="bar"><button id="att" class="sub" title="Прикрепить">📎</button><input id="txt" placeholder="Сообщение..." maxlength="2000"><button id="mic" class="sub" title="Голосовое">🎤</button><button id="sch" class="sub" title="Отложенное">⏰</button><button id="send">➤</button></div><div class="pendbar" id="pendbar"></div><div class="uplst" id="uplst"></div><div id="schedbar"></div>`;/*V20c*/
+  <div class="bar"><button id="att" class="sub" title="Прикрепить">📎</button><textarea id="txt" rows="1" placeholder="Сообщение..." maxlength="2000"></textarea><!--P14--><button id="mic" class="sub" title="Голосовое">🎤</button><button id="sch" class="sub" title="Отложенное">⏰</button><button id="send">➤</button></div><div class="pendbar" id="pendbar"></div><div class="uplst" id="uplst"></div><div id="schedbar"></div>`;/*V20c*/
   q('chav').innerHTML=chatAvatar(curCid,36);
   const _chh=()=>{if(Date.now()<dragEndT)return;openChatInfo(curCid);};const _cf=q('main').querySelector('.chinfo');if(_cf)_cf.onclick=_chh;q('chav').onclick=_chh;/*V11*/
   q('chnm').textContent=chatTitle(curCid);
@@ -1887,8 +2142,15 @@ function renderChatView(){
   q('sch').onclick=schedModal;
   q('send').onclick=send;
   q('att').onclick=attachMenu;
-  q('mic').onclick=toggleVoiceRec;renderPend();/*V20h*/
-  q('txt').onkeydown=ev=>{if(ev.key==='Enter'&&!ev.shiftKey){ev.preventDefault();send()}};
+  q('mic').onclick=micMenu;renderPend();/*V20h*//*P16*/
+  q('txt').oninput=()=>{const _t=q('txt');_t.style.height='auto';_t.style.height=Math.min(_t.scrollHeight,140)+'px';};
+  q('txt').addEventListener('focus',()=>{document.body.classList.add('kb-open');});
+  q('txt').addEventListener('blur',()=>{setTimeout(()=>{document.body.classList.remove('kb-open');},150);});
+  const _sb=q('send');
+  _sb.addEventListener('pointerdown',()=>{if(_sendHoldT)clearTimeout(_sendHoldT);_sendHoldDone=false;_sendHoldT=setTimeout(()=>{_sendHoldDone=true;_sendHoldT=null;sendHoldMenu();},550);},{passive:true});
+  _sb.addEventListener('pointerup',()=>{if(_sendHoldT){clearTimeout(_sendHoldT);_sendHoldT=null;}},{passive:true});
+  _sb.addEventListener('pointercancel',()=>{if(_sendHoldT){clearTimeout(_sendHoldT);_sendHoldT=null;}},{passive:true});
+  _sb.addEventListener('click',e=>{if(_sendHoldDone){e.preventDefault();e.stopPropagation();_sendHoldDone=false;}},true);/*P15*/
   const mb=q('msgs');
   if(mb)mb.onclick=e=>{
     const vtb=e.target.closest('.vtr');if(vtb){const _vm=vtb.closest('.vmsg');const _mm=_vm.closest('.msg');transcribeVoice(_mm?_mm.dataset.mid:null,_vm.dataset.murl,vtb);return;}
@@ -2190,7 +2452,14 @@ function renderMsgsFromCache(box){
     if(ds!==ld){html+='<div class="day">'+ds+'</div>';ld=ds;}
     html+=msgHtml(k,m);
   }
-  box.innerHTML=html;lastDay=ld;updTranscripts(box);/*V18*/
+  const _oq=outq.filter(x=>x.cid===curCid);
+  for(let _qi=0;_qi<_oq.length;_qi++){
+    const _it=_oq[_qi];
+    const ds=new Date(_it.ts).toLocaleDateString('ru-RU',{day:'numeric',month:'long'});
+    if(ds!==ld){html+='<div class="day">'+ds+'</div>';ld=ds;}
+    html+=msgHtml('_out'+_qi,Object.assign({},_it,{mid:'_out'+_qi,text:'⏳ '+_it.text}));
+  }
+  box.innerHTML=html;lastDay=ld;updTranscripts(box);/*V18*//*P35*/
   if(atBottom)box.scrollTop=box.scrollHeight;
 }
 
@@ -2200,8 +2469,10 @@ function send(){
   if(!t&&!pend.length)return;
   i.value='';
   if(!pend.length){
+    if((connOk===false||!navigator.onLine)&&t){queueOut(t);return;}
     const msg={uid:ME.id,name:ME.name,text:t.slice(0,2000),ts:firebase.database.ServerValue.TIMESTAMP};
-    db.ref('chat/'+curCid).push().set(msg)
+    if(window._silentSend){msg.silent=true;window._silentSend=false;}
+    db.ref('chat/'+curCid).push().set(msg)/*P20*/
       .then(()=>{updPushLast(curCid,msg);firePush(curCid,msg);})
       .catch(e=>{toast('Не отправилось: '+e.message);i.value=t;});
     return;
@@ -2384,20 +2655,26 @@ function renderProfileTab(){
     </div>
   </div>
   <input type="file" id="pf_file" accept="image/*" style="display:none">
-  <label>Имя</label><input id="pf_nm" maxlength="40" value="${h(pf.name||'')}">
-  <label>Дата рождения</label><input type="date" id="pf_by" value="${bdVal(pf.birth)}">
+  <label>Имя</label><input id="pf_nm" maxlength="40" value="${h(pf.fname||(pf.name?pf.name.split(' ')[0]:''))}">
+  <label>Фамилия</label><input id="pf_last" maxlength="40" value="${h(pf.lname||'')}">
+  <label>Отчество</label><input id="pf_mid" maxlength="40" value="${h(pf.mname||'')}">
+  <label>Город</label><input id="pf_city" maxlength="40" value="${h(pf.city||'')}">
+  <label>Почта</label><input id="pf_mail" type="email" maxlength="60" value="${h(pf.mail||'')}">
+  <label>Дата трудоустройства</label><input type="date" id="pf_hd" value="${bdVal(pf.hired)}">
+  <label>Дата рождения</label><!--P1--><input type="date" id="pf_by" value="${bdVal(pf.birth)}">
   <label>Телефон</label><input id="pf_ph" inputmode="tel" maxlength="20" value="${h(pf.phone||'')}">
   <label>Должность${isA?'':' (меняет управляющий)'}</label>${isA?`<select id="pf_rl">${roleOpts(pf)}</select>`:`<input value="${h(pf.role||'')}" disabled>`}
   <label>Уведомления</label><button class="btn sec" id="pf_push" style="width:auto;padding:10px 12px;font-size:14px">${pf.pushOn===false?'🔕 Выключены':'🔔 Включены'}</button>
   <div class="err" id="pf_e"></div>
   <div style="display:flex;justify-content:flex-end;margin:6px 0 10px"><button class="btn" id="pf_save" style="width:auto;padding:12px 28px">Сохранить</button></div>
   <button class="btn sec" id="pf_diag">Диагностика уведомлений</button>
+  <button class="btn sec" id="pf_char">Характеристика</button><!--P30-->
   ${isA?`<button class="btn sec" id="pf_code">Сменить код команды</button>
   <button class="btn sec" id="pf_reset" style="border-color:var(--danger);color:var(--danger)">Пересоздать команду (полный сброс)</button>`:''}
   <button class="btn danger" id="pf_out">Выйти из приложения</button>
   </div>`;
   pfDirty=false;
-  ['pf_nm','pf_by','pf_ph'].forEach(id=>{const el=q(id);if(el){el.addEventListener('input',()=>{pfDirty=true;});el.addEventListener('change',()=>{pfDirty=true;});}});
+  ['pf_nm','pf_last','pf_mid','pf_city','pf_mail','pf_hd','pf_by','pf_ph'].forEach(id=>{const el=q(id);if(el){el.addEventListener('input',()=>{pfDirty=true;});el.addEventListener('change',()=>{pfDirty=true;});}});/*P2*/
   const rl=q('pf_rl');if(rl)rl.onchange=()=>{pfDirty=true;};
   const fileIn=q('pf_file');
   q('pf_up').onclick=()=>fileIn.click();
@@ -2420,8 +2697,16 @@ function renderProfileTab(){
     const pv=normPhone(q('pf_ph').value);
     const pd=pv;
     if(pd&&(pd.length<10||pd.length>15)){e.textContent='Телефон: 10–15 цифр';return;}
-    const upd={name:nm,birth:by?by:null,photo:pf.photo||null,pushOn:pf.pushOn===false?false:null};
-    if(pv)upd.phone=pv;
+    const _fl=q('pf_last')?q('pf_last').value.trim():'';
+    const _fm=q('pf_mid')?q('pf_mid').value.trim():'';
+    const _fc=q('pf_city')?q('pf_city').value.trim():'';
+    const _fe=q('pf_mail')?q('pf_mail').value.trim():'';
+    const _fh=q('pf_hd')?q('pf_hd').value:'';
+    if(_fe&&!/.+@.+\..+/.test(_fe)){e.textContent='Почта: проверьте адрес';return;}
+    const _nm2=(_fl||nm)?((_fl?_fl+' ':'')+nm).trim():null;
+    const upd={fname:nm||null,lname:_fl||null,mname:_fm||null,city:_fc||null,mail:_fe||null,hired:_fh?_fh:null,birth:by?by:null,photo:pf.photo||null,pushOn:pf.pushOn===false?false:null};
+    if(_nm2)upd.name=_nm2;
+    if(pv)upd.phone=pv;/*P3*/
     const rl=q('pf_rl');if(rl&&rl.value)upd.role=rl.value;
     try{
       await db.ref('profiles/'+ME.id).update(upd);
@@ -2433,6 +2718,7 @@ function renderProfileTab(){
     }catch(err){e.textContent='Ошибка: '+err.message;}
   };
   q('pf_diag').onclick=pushDiag;
+  q('pf_char').onclick=()=>charModal(ME.id);/*P31*/
   const pc=q('pf_code');if(pc)pc.onclick=changeCodeDialog;
   const pr=q('pf_reset');if(pr)pr.onclick=doResetTeam;
   q('pf_out').onclick=logoutTeam;
