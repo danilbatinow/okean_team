@@ -841,7 +841,7 @@ async function toggleVoiceRec(){
     const chunks=[];
     rec.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data);};
     rec.onstop=()=>{
-      clearInterval(recTimer);btn.textContent='🎤';btn.classList.remove('rec');
+      clearInterval(recTimer);btn.textContent=micMode==='circle'?'⬜':'🎤';btn.classList.remove('rec');/*P45*/
       const dur=Date.now()-recT0;
       st.getTracks().forEach(t=>t.stop());
       const mt=rec.mimeType||'audio/webm';
@@ -1612,6 +1612,7 @@ let kbCloud={},kbRef=null;
 let plansData={},sgData={},planMonth=null,sgMonth=null,connOk=true,outq=[];
 try{outq=JSON.parse(localStorage.getItem('gk_outq')||'[]')}catch(e){}
 let navStack=[],navBack=false,_sendHoldT=null,_sendHoldDone=false;/*P8*/
+let _micHoldT=null,_micHoldDone=false,micMode='voice';/*P44*/
 function kbAll(){const out=KB_DATA.map(x=>Object.assign({},x));for(const id in kbCloud){const v=kbCloud[id];if(!v)continue;const i=out.findIndex(x=>x.id===id);if(i>=0)out[i]=v;else out.push(v);}return out.filter(x=>x&&x.title);}
 function renderKb(fq,fcat){
  fq=fq||'';fcat=fcat||'';
@@ -2175,22 +2176,27 @@ function showView(v){
 function renderChatView(){
   q('main').innerHTML=`<div class="chathead"><button class="iconbtn" id="bk" title="К списку чатов">‹</button><span id="chav"></span><span class="chinfo"><span class="chnm" id="chnm"></span><span class="chsub" id="chsub"></span></span><button class="iconbtn" id="clr" title="Очистить чат">🧹</button></div>
   <div id="msgs"></div>
-  <div class="bar"><button id="att" class="sub" title="Прикрепить">📎</button><textarea id="txt" rows="1" placeholder="Сообщение..." maxlength="2000"></textarea><!--P14--><button id="mic" class="sub" title="Голосовое">🎤</button><button id="sch" class="sub" title="Отложенное">⏰</button><button id="send">➤</button></div><div class="pendbar" id="pendbar"></div><div class="uplst" id="uplst"></div><div id="schedbar"></div>`;/*V20c*/
+  <div class="bar"><button id="att" class="sub" title="Прикрепить">📎</button><textarea id="txt" rows="1" placeholder="Сообщение..." maxlength="2000"></textarea><!--P14--><button id="mic" class="sub" title="Голосовое">🎤</button><!--P43--><button id="send">➤</button></div><div class="pendbar" id="pendbar"></div><div class="uplst" id="uplst"></div><div id="schedbar"></div>`;/*V20c*/
   q('chav').innerHTML=chatAvatar(curCid,36);
   const _chh=()=>{if(Date.now()<dragEndT)return;openChatInfo(curCid);};const _cf=q('main').querySelector('.chinfo');if(_cf)_cf.onclick=_chh;q('chav').onclick=_chh;/*V11*/
   q('chnm').textContent=chatTitle(curCid);
   q('chsub').textContent=subTitle(curCid);
   q('bk').onclick=()=>{inChat=false;if(chatRef){chatRef.off();chatRef=null;}renderChatList();};
   q('clr').onclick=()=>clearChatMenu(curCid);
-  q('sch').onclick=schedModal;
-  q('send').onclick=send;
+  q('send').onclick=send;/*P43b*/
   q('att').onclick=attachMenu;
-  q('mic').onclick=micMenu;renderPend();/*V20h*//*P16*/
+  const _mic=q('mic');
+  _mic.textContent=micMode==='circle'?'⬜':'🎤';_mic.title=micMode==='circle'?'Квадрат':'Голосовое';
+  _mic.onclick=()=>{if(_micHoldDone){_micHoldDone=false;return;}if(rec&&rec.state!=='inactive'){toggleVoiceRec();return;}if(micMode==='circle')cameraModal('circle');else toggleVoiceRec();};
+  _mic.addEventListener('pointerdown',()=>{if(rec&&rec.state!=='inactive')return;if(_micHoldT)clearTimeout(_micHoldT);_micHoldDone=false;_micHoldT=setTimeout(()=>{_micHoldDone=true;_micHoldT=null;micMode=micMode==='circle'?'voice':'circle';_mic.textContent=micMode==='circle'?'⬜':'🎤';_mic.title=micMode==='circle'?'Квадрат':'Голосовое';toast(micMode==='circle'?'Режим: квадрат — тап для записи':'Режим: голосовое — тап для записи');},550);},{passive:true});
+  _mic.addEventListener('pointerup',()=>{if(_micHoldT){clearTimeout(_micHoldT);_micHoldT=null;}},{passive:true});
+  _mic.addEventListener('pointercancel',()=>{if(_micHoldT){clearTimeout(_micHoldT);_micHoldT=null;}},{passive:true});
+  renderPend();/*V20h*//*P16*//*P44b*/
   q('txt').oninput=()=>{const _t=q('txt');_t.style.height='auto';_t.style.height=Math.min(_t.scrollHeight,140)+'px';};
   q('txt').addEventListener('focus',()=>{document.body.classList.add('kb-open');});
   q('txt').addEventListener('blur',()=>{setTimeout(()=>{document.body.classList.remove('kb-open');},150);});
   const _sb=q('send');
-  _sb.addEventListener('pointerdown',()=>{if(_sendHoldT)clearTimeout(_sendHoldT);_sendHoldDone=false;_sendHoldT=setTimeout(()=>{_sendHoldDone=true;_sendHoldT=null;sendHoldMenu();},550);},{passive:true});
+  _sb.addEventListener('pointerdown',()=>{if(_sendHoldT)clearTimeout(_sendHoldT);_sendHoldDone=false;_sendHoldT=setTimeout(()=>{_sendHoldDone=true;_sendHoldT=null;sendHoldMenu();},1000);/*P46*/},{passive:true});
   _sb.addEventListener('pointerup',()=>{if(_sendHoldT){clearTimeout(_sendHoldT);_sendHoldT=null;}},{passive:true});
   _sb.addEventListener('pointercancel',()=>{if(_sendHoldT){clearTimeout(_sendHoldT);_sendHoldT=null;}},{passive:true});
   _sb.addEventListener('click',e=>{if(_sendHoldDone){e.preventDefault();e.stopPropagation();_sendHoldDone=false;}},true);/*P15*/
