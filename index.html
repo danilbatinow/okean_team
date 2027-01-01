@@ -205,6 +205,8 @@ const ROLES=['Бариста','Помощник бариста','Старший 
 let db=null,ME=null,TEAM=null,profiles={},channels={},curCid='general',curView='chat',chatRef=null,profRef=null,chanRef=null,hb=null,tick=null;
 let msgs={},lastDay='',lastMsgs={},lastRefs={},chanMsgs={},inChat=false,pfDirty=false,srvClearTs=0,cleaPrev={},sched={},schedRef=null,schedTimer=null,chatOrder=[],chatPin={},chatHidden={},dragState=null,dragT=0,grabDy=0,suppressClick=false;
 let graphData={},graphTab='osnova',graphIdxMap={},graphRef=null,graphComRef=null,graphComKey='',graphComments={};
+let graphKeys={},gkLoaded={},gkWeekRefs=[];/*P48*/
+let avaCache={},gkMig={};/*P57*/
 let unreadMap={},unreadTotal=0;
 const GRAPH_TABS=[{id:'osnova',label:'Основа'},{id:'kuchnya',label:'Кухня'},{id:'arh',label:'Архив'}];
 const GMON=['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
@@ -297,8 +299,32 @@ return JSON.parse(o);}
 function avaImg(p,size){
   size=size||34;
   if(p&&p.photo)return '<img class="avatar" src="'+p.photo+'" style="width:'+size+'px;height:'+size+'px" alt="">';
+  if(p&&p._id&&avaCache[p._id]&&avaCache[p._id].d)return '<img class="avatar" src="'+avaCache[p._id].d+'" style="width:'+size+'px;height:'+size+'px" alt="">';/*P58*/
   return '<span class="avatar" style="background:'+color(p?p.name:'?')+';width:'+size+'px;height:'+size+'px;font-size:'+Math.max(10,Math.round(size*0.42))+'px">'+h(av(p?p.name:'?'))+'</span>';
 }
+function gkSaveAva(){try{localStorage.setItem('gk_ava',JSON.stringify(avaCache))}catch(e){}}
+function gkLoadAva(){try{const r=JSON.parse(localStorage.getItem('gk_ava')||'null');if(r&&typeof r==='object')avaCache=r;}catch(e){}}
+function gkRefreshAva(){updHeader();if(inChat)updChatHead();if(curView==='chat'&&!inChat)renderChatList();if(curView==='profiles')renderProfilesList();if(curView==='profile'&&!pfDirty)renderProfileTab();}
+function gkMigrateAva(uid,photo){
+  if(!uid||!photo||gkMig[uid])return;gkMig[uid]=1;
+  const v=Date.now();
+  avaCache[uid]={d:photo,v:v};gkSaveAva();
+  try{db.ref('ava/'+uid).set({d:photo,v:v}).then(()=>db.ref('profiles/'+uid).update({avaVer:v,photo:null})).catch(()=>{});}catch(e){}
+}
+function gkSyncAva(){
+  for(const uid in profiles){
+    const p=profiles[uid];
+    if(p.photo){gkMigrateAva(uid,p.photo);continue;}
+    const v=p.avaVer||0;
+    const c=avaCache[uid];
+    if(!c||c.v!==v){
+      db.ref('ava/'+uid).get().then(s=>{
+        if(s.exists()){const d=s.val();avaCache[uid]={d:d.d||'',v:d.v||v};gkSaveAva();gkRefreshAva();}
+        else if(!v){avaCache[uid]={d:'',v:0};gkSaveAva();}
+      }).catch(()=>{});
+    }
+  }
+}/*P59*/
 function byears(sel){let out='';for(let y=2040;y>=1940;y--){out+='<option value="'+y+'"'+(sel==y?' selected':'')+'>'+y+'</option>'}return out}
 function fmtBirth(b){if(b==null||b==='')return '';const s=String(b);if(/^[0-9]{4}$/.test(s))return h(s)+' г. р.';if(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(s)){const a=s.split('-');return h(a[2]+'.'+a[1]+'.'+a[0]);}return h(s);}
 function bdVal(b){if(b==null||b==='')return '';const s=String(b);if(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(s))return s;if(/^[0-9]{4}$/.test(s))return s+'-01-01';return '';}
@@ -360,7 +386,7 @@ function openProfileModal(pid){
     return;
   }
   const roleHtml=adm?'<label>Должность</label><select id="p_rl">'+roleOpts(p)+'</select>':'';
-  const photoHtml=p.photo?'<button class="btn sec" id="p_rm" style="margin-top:8px;padding:8px 12px;font-size:14px">Убрать фото</button>':'';
+  const photoHtml=(p.photo||(p._id&&avaCache[p._id]&&avaCache[p._id].d))?'<button class="btn sec" id="p_rm" style="margin-top:8px;padding:8px 12px;font-size:14px">Убрать фото</button>':'';/*P62*/
   ov.innerHTML=`<div class="modal">
     <h1 style="font-size:18px">Мой профиль</h1>
     <div style="display:flex;align-items:center;gap:14px">
@@ -391,7 +417,7 @@ function openProfileModal(pid){
     resizePhoto(f,d=>{p.photo=d;ov.querySelector('#p_av').innerHTML=avaImg(p,64);});
   };
   const rm=ov.querySelector('#p_rm');
-  if(rm)rm.onclick=()=>{delete p.photo;ov.querySelector('#p_av').innerHTML=avaImg(p,64);rm.remove();};
+  if(rm)rm.onclick=()=>{p.photo='';ov.querySelector('#p_av').innerHTML=avaImg(p,64);rm.remove();};/*P63*/
   const pbtn=ov.querySelector('#p_push');
   pbtn.onclick=async()=>{
     const nv=!(p.pushOn===false);
@@ -409,13 +435,18 @@ function openProfileModal(pid){
     if(nm.length<2){ov.querySelector('#p_e').textContent='Имя минимум 2 символа';return;}
     const by=ov.querySelector('#p_by').value;
     const phEl=ov.querySelector('#p_ph');
-    const upd={name:nm,birth:by?by:null,photo:p.photo||null,pushOn:p.pushOn===false?false:null};
+    const upd={name:nm,birth:by?by:null,pushOn:p.pushOn===false?false:null};
+    if(p.photo!==undefined){
+      if(p.photo){const v=Date.now();upd.avaVer=v;avaCache[pid]={d:p.photo,v:v};gkSaveAva();try{db.ref('ava/'+pid).set({d:p.photo,v:v}).catch(()=>{});}catch(e){}}
+      else{upd.avaVer=0;try{db.ref('ava/'+pid).remove().catch(()=>{});}catch(e){}}
+    }/*P64*/
     if(phEl){const pv=phEl.value.trim();const pd=pv.replace(/\D/g,'');if(pd&&(pd.length<10||pd.length>15)){ov.querySelector('#p_e').textContent='Телефон: 10–15 цифр';return;}upd.phone=pv;}
     const rl=ov.querySelector('#p_rl');
     if(rl&&rl.value)upd.role=rl.value;
     try{
       await db.ref('profiles/'+pid).update(upd);
-      ME=Object.assign({},ME,upd);
+      if(p.photo!==undefined)ME.photo=p.photo;
+      ME=Object.assign({},ME,upd);/*P65*/
       ov.remove();
       renderShell();updHeader();showView(curView);
       toast('Сохранено');
@@ -570,18 +601,19 @@ async function boot(){
     db=firebase.database();
     if(!navigator.onLine){const _os=loadSnap();const _ou=localStorage.getItem('gk_uid');if(_os&&_ou&&_os.profiles&&_os.profiles[_ou]){ME=Object.assign({id:_ou},_os.profiles[_ou]);enter();return;}}
     try{await firebase.auth().signInAnonymously();}catch(e){}
-    const snap=await db.ref('team/meta').get();
+    const uid=localStorage.getItem('gk_uid');
+    let snap,pb=null;
+    if(uid){
+      const _r=await Promise.all([db.ref('team/meta').get(),db.ref('profiles/'+uid).get().catch(()=>null)]);
+      snap=_r[0];pb=_r[1];
+    }else snap=await db.ref('team/meta').get();
     if(!snap.exists()){renderCreateTeam();return;}
     TEAM=snap.val();
-    const uid=localStorage.getItem('gk_uid');
     if(uid){
-      try{
-        const p=await db.ref('profiles/'+uid).get();
-        if(p.exists()){ME=Object.assign({id:uid},p.val());enter();return;}
-      }catch(e){}
+      if(pb&&pb.exists()){ME=Object.assign({id:uid},pb.val());enter();return;}
       localStorage.removeItem('gk_uid');
     }
-    renderLogin();
+    renderLogin();/*P47*/
   }catch(e){renderSetup('Ошибка подключения: '+e.message);}
 }
 
@@ -978,7 +1010,8 @@ function pinPhoneStep(pid){
 }
 
 function loadSnap(){try{return JSON.parse(localStorage.getItem('gk_snap')||'null')}catch(e){return null}}
-function saveSnap(){try{localStorage.setItem('gk_snap',JSON.stringify({t:Date.now(),profiles,channels,chanMsgs,tasks,sched,graphData,kbCloud,plansData,sgData/*P9*/}))}catch(e){}}
+let _snT=null;
+function saveSnap(){if(_snT)return;_snT=setTimeout(()=>{_snT=null;try{localStorage.setItem('gk_snap',JSON.stringify({t:Date.now(),profiles,channels,chanMsgs,tasks,sched,graphData,kbCloud,plansData,sgData/*P9*/}))}catch(e){}},800);}/*P56*/
 function linkex(s){return String(s||'').match(/https?:\/\/[^\s<>"']+/g)||[];}
 function collectMedia(cid){const cl=(channels[cid]||{}).clearedAt||0;const ph=[],fs=[],ln=[];const seen={},seenf={},seenl={};const arr=Object.entries(chanMsgs[cid]||{}).map(function(kv){return Object.assign({},kv[1],{mid:kv[0]});}).sort((a,b)=>(b.ts||0)-(a.ts||0));for(const m of arr){if(!m||m.deleted)continue;if(m.ts&&m.ts<=cl)continue;const md=m.media;if(md){const mm=Array.isArray(md)?md:[md];for(const x of mm){if(!x||!x.url||!x.type)continue;const xi={url:x.url,type:x.type,name:x.name||'',size:x.size||0,mid:m.mid||'',cid:cid};if(x.type==='img'){if(!seen[x.url]){seen[x.url]=1;ph.push(xi);}}else if(!seenf[x.url]){seenf[x.url]=1;fs.push(xi);}}}const ls=linkex(m.text);for(const L of ls){if(!seenl[L]){seenl[L]=1;ln.push(L);}}}return {ph:ph,fs:fs,ln:ln};}/*V19a*/
 function saveMuteIdb(){try{const mp=profiles[ME.id]||{};const mu=mp.muted||{};const list=Object.keys(mu).filter(k=>mu[k]);const rq=indexedDB.open('gkmute',1);rq.onupgradeneeded=()=>{try{rq.result.createObjectStore('s')}catch(e){}};rq.onsuccess=()=>{try{const tx=rq.result.transaction('s','readwrite');tx.objectStore('s').put(list,'list');try{tx.objectStore('s').put(ME.id,'uid');}catch(e){}/*P24*/}catch(e){}};}catch(e){}}
@@ -1068,7 +1101,9 @@ function mediaMenu(x){
 }/*V19e*/
 function updChatHead(){const nm=q('chnm');if(nm){nm.textContent=chatTitle(curCid);const sb=q('chsub');if(sb)sb.textContent=subTitle(curCid);}const av=q('chav');if(av)av.innerHTML=chatAvatar(curCid,36);}
 function enter(){
-  const _sn=loadSnap();if(_sn){try{profiles=_sn.profiles||{};channels=_sn.channels||{};chanMsgs=_sn.chanMsgs||{};for(const _k in chanMsgs){let _b=null;for(const _k2 in chanMsgs[_k]){const _m=chanMsgs[_k][_k2];if(_m&&_m.ts&&(!_b||_m.ts>_b.ts))_b=Object.assign({},_m,{mid:_k2});}lastMsgs[_k]=_b;}tasks=_sn.tasks||{};sched=_sn.sched||{};graphData=_sn.graphData||{};kbCloud=_sn.kbCloud||{};plansData=_sn.plansData||{};sgData=_sn.sgData||{};/*P10*/}catch(e){}}
+  if(ME&&ME.id)ME._id=ME.id;
+  gkLoadAva();
+  const _sn=loadSnap();/*P60*/if(_sn){try{profiles=_sn.profiles||{};channels=_sn.channels||{};chanMsgs=_sn.chanMsgs||{};for(const _k in chanMsgs){let _b=null;for(const _k2 in chanMsgs[_k]){const _m=chanMsgs[_k][_k2];if(_m&&_m.ts&&(!_b||_m.ts>_b.ts))_b=Object.assign({},_m,{mid:_k2});}lastMsgs[_k]=_b;}tasks=_sn.tasks||{};sched=_sn.sched||{};graphData=_sn.graphData||{};kbCloud=_sn.kbCloud||{};plansData=_sn.plansData||{};sgData=_sn.sgData||{};/*P10*/}catch(e){}}
   if(hb)clearInterval(hb);
   if(tick)clearInterval(tick);
   const beat=()=>{try{db.ref('profiles/'+ME.id+'/lastSeen').set(Date.now())}catch(e){}};
@@ -1077,7 +1112,7 @@ function enter(){
   window.addEventListener('online',()=>updHeader());
   window.addEventListener('offline',()=>updHeader());
   profRef=db.ref('profiles');
-  profRef.on('value',s=>{profiles=s.val()||{};saveSnap();updHeader();if(curView==='profiles')renderProfilesList();});
+  profRef.on('value',s=>{const v=s.val()||{};const np={};for(const k in v){np[k]=Object.assign({_id:k},v[k]);}profiles=np;saveSnap();updHeader();gkSyncAva();if(curView==='profiles')renderProfilesList();});/*P61*//*profiles=s.val()||{};saveSnap();*/
   chanRef=db.ref('channels');
   chanRef.on('value',s=>{channels=s.val()||{};saveSnap();
     for(const cid in channels){const cl=channels[cid].clearedAt||0;if((cleaPrev[cid]||0)!==cl){cleaPrev[cid]=cl;if(cid===curCid&&inChat){srvClearTs=cl;rebuildBox();updChatHead();}}}
@@ -1096,8 +1131,7 @@ function enter(){
   db.ref('plans').on('value',s=>{plansData=s.val()||{};saveSnap();if(curView==='plans')renderPlans();});
   db.ref('sg').on('value',s=>{sgData=s.val()||{};saveSnap();if(curView==='sg')renderSG();});
   db.ref('.info/connected').on('value',s=>{connOk=!!s.val();updConn();});/*P11*/
-  graphRef=db.ref('graph');
-  graphRef.on('value',s=>{const v=s.val()||{};graphData={};for(const t of GRAPH_TABS){graphData[t.id]={w:gsortWeeks(v[t.id]&&v[t.id].weeks)};}if(curView==='graph')renderGraph();saveSnap();});
+  gkGraphInit();/*P51*/
   tasksRef=db.ref('tasks');
   tasksRef.on('value',s=>{tasks=s.val()||{};saveSnap();syncTaskListeners();recountTasks();if(curView==='tasks'&&!inTask)renderTasks();});
   taskSchedTimer=setInterval(tickTasks,30000);
@@ -1143,10 +1177,67 @@ function gsortWeeks(o){
   arr.sort((a,b)=>a.key<b.key?-1:a.key>b.key?1:0);
   return arr;
 }
+function gkMondayKey(ms){const d=new Date(ms||Date.now());d.setHours(12,0,0,0);d.setDate(d.getDate()-((d.getDay()+6)%7));return isoD(d.getFullYear(),d.getMonth(),d.getDate());}
+function gkPhWeek(k){const p=k.split('-');const dt=new Date(+p[0],+p[1]-1,+p[2]);const d=[];for(let i=0;i<7;i++){const dd=new Date(dt.getTime()+i*86400000);d.push(String(dd.getDate()));}return {key:k,m:GMON[dt.getMonth()],d:d,rows:[],ph:1};}
+function gkAddKey(tab,key){const ks=graphKeys[tab]=graphKeys[tab]||[];if(ks.indexOf(key)<0){ks.push(key);ks.sort();}}
+function gkEnsureWeek(tab,key,val){
+  gkAddKey(tab,key);
+  gkLoaded[tab]=gkLoaded[tab]||{};gkLoaded[tab][key]=true;
+  const d=graphData[tab]=graphData[tab]||{w:[]};
+  if(!d.w)d.w=[];
+  const i=d.w.findIndex(x=>x.key===key);
+  const wk=Object.assign({},val||{},{key:key,_full:true});
+  if(i>=0)d.w[i]=wk;else{d.w.push(wk);d.w.sort((a,b)=>(a.key||'')<(b.key||'')?-1:1);}
+}
+function gkLoadWeek(tab,key,cb){
+  if(gkLoaded[tab]&&gkLoaded[tab][key]){if(cb)cb();return;}
+  gkLoaded[tab]=gkLoaded[tab]||{};
+  db.ref('graph/'+tab+'/weeks/'+key).get().then(s=>{
+    if(s.exists())gkEnsureWeek(tab,key,s.val());
+    else{gkLoaded[tab][key]=true;const d=graphData[tab];if(d&&d.w){const i=d.w.findIndex(x=>x.key===key);if(i>=0&&d.w[i])d.w[i]._full=true;}}
+    if(curView==='graph'&&graphTab===tab)renderGraph();
+    if(cb)cb();
+  }).catch(()=>{});
+}
+function gkFetchKeys(tab){
+  try{
+    const u=firebase.auth().currentUser;
+    const url=(firebase.app().options&&firebase.app().options.databaseURL)||'https://okean-team-default-rtdb.firebaseio.com';
+    if(!u||!url)return;
+    u.getIdToken().then(tok=>fetch(url+'/graph/'+tab+'/weeks.json?shallow=true&auth='+encodeURIComponent(tok)))
+      .then(r=>r.ok?r.json():null).then(j=>{
+        if(j&&typeof j==='object'&&!j.error){graphKeys[tab]=Object.keys(j).sort();if(curView==='graph'&&graphTab===tab)renderGraph();}
+      }).catch(()=>{});
+  }catch(e){}
+}
+function gkGraphInit(){
+  for(const t of GRAPH_TABS){
+    const tab=t.id;
+    const sub=db.ref('graph/'+tab+'/weeks').limitToLast(2);
+    gkWeekRefs.push(sub);
+    sub.on('value',s=>{
+      const v=s.val()||{};
+      for(const k in v)gkEnsureWeek(tab,k,v[k]);
+      if(curView==='graph'&&graphTab===tab)renderGraph();saveSnap();
+    });
+    const ck=gkMondayKey();
+    const csub=db.ref('graph/'+tab+'/weeks/'+ck);
+    gkWeekRefs.push(csub);
+    csub.on('value',s=>{
+      if(s.exists())gkEnsureWeek(tab,ck,s.val());
+      if(curView==='graph'&&graphTab===tab)renderGraph();saveSnap();
+    });
+    gkFetchKeys(tab);
+  }
+}/*P49*/
 function curWeeks(){
   const d=graphData[graphTab];
-  return (d&&d.w&&d.w.length)?d.w:(GRAPH_FALLBACK[graphTab]||[]);
-}
+  const loaded=(d&&d.w)||[];
+  const keys=graphKeys[graphTab]||[];
+  if(!keys.length)return loaded.length?loaded:(GRAPH_FALLBACK[graphTab]||[]);
+  const map={};loaded.forEach(w=>{if(w.key)map[w.key]=w;});
+  return keys.map(k=>map[k]||gkPhWeek(k));
+}/*P50*/
 function curWeek(){
   const ws=curWeeks();
   let gi=graphIdxMap[graphTab];
@@ -1199,7 +1290,8 @@ function addGraphWeek(){
   const rows=(prev&&prev.rows||[]).map(r=>({n:r.n||'',c:['','','','','','','']}));
   const d=[];for(let i=0;i<7;i++){const dd=new Date(start.getTime()+i*86400000);d.push(String(dd.getDate()));}
   db.ref('graph/'+graphTab+'/weeks/'+key).set({m:GMON[start.getMonth()],d:d,rows:rows});
-  toast('Неделя добавлена');
+  gkAddKey(graphTab,key);
+  toast('Неделя добавлена');/*P53*/
 }
 function rowDialog(w,ri){
   const rows=(w.rows||[]);
@@ -1302,6 +1394,7 @@ function renderGraph(){
   if(curView!=='graph'||inChat||!q('main'))return;
   const ws=curWeeks();
   const w=ws.length?curWeek():null;
+  if(w&&w.ph)gkLoadWeek(graphTab,w.key);/*P52*/
   const adm=isAdm();
   q('main').innerHTML=`<div class="list">
    <div class="gsubtabs">${GRAPH_TABS.map(t=>`<button class="gsub ${t.id===graphTab?'on':''}" data-t="${t.id}">${h(t.label)}</button>`).join('')}</div>
@@ -2653,7 +2746,7 @@ function modalAddProfile(){
 
 function delProfile(id,name){
   if(!confirm('Удалить профиль '+(name||'')+'?'))return;
-  db.ref('profiles/'+id).remove().then(()=>toast('Удалён')).catch(e=>toast('Ошибка: '+e.message));
+  db.ref('profiles/'+id).remove().then(()=>{try{db.ref('ava/'+id).remove().catch(()=>{});}catch(e){}delete avaCache[id];gkSaveAva();toast('Удалён')}).catch(e=>toast('Ошибка: '+e.message));/*P70*/
 }
 
 function modalNewGroup(){
@@ -2700,7 +2793,7 @@ function renderProfileTab(){
     <span id="pf_av">${avaImg(pf,64)}</span>
     <div style="display:flex;flex-direction:column;gap:8px">
       <button class="btn sec" id="pf_up" style="width:auto;padding:8px 12px;font-size:14px">📷 Загрузить фото</button>
-      ${pf.photo?'<button class="btn sec" id="pf_rm" style="width:auto;padding:8px 12px;font-size:14px">Убрать фото</button>':''}
+      ${(pf.photo||(pf._id&&avaCache[pf._id]&&avaCache[pf._id].d))?'<button class="btn sec" id="pf_rm" style="width:auto;padding:8px 12px;font-size:14px">Убрать фото</button>':''}/*P66*/
     </div>
   </div>
   <input type="file" id="pf_file" accept="image/*" style="display:none">
@@ -2727,8 +2820,8 @@ function renderProfileTab(){
   const rl=q('pf_rl');if(rl)rl.onchange=()=>{pfDirty=true;};
   const fileIn=q('pf_file');
   q('pf_up').onclick=()=>fileIn.click();
-  fileIn.onchange=()=>{const f=fileIn.files&&fileIn.files[0];if(!f)return;resizePhoto(f,d=>{pf.photo=d;pfDirty=true;q('pf_av').innerHTML=avaImg(pf,64);const rmb=q('pf_rm');if(!rmb){const btn=document.createElement('button');btn.className='btn sec';btn.id='pf_rm';btn.style.width='auto';btn.style.padding='8px 12px';btn.style.fontSize='14px';btn.textContent='Убрать фото';btn.onclick=()=>{delete pf.photo;pfDirty=true;q('pf_av').innerHTML=avaImg(pf,64);btn.remove();};q('pf_av').parentElement.appendChild(btn);}});};
-  const rm=q('pf_rm');if(rm)rm.onclick=()=>{delete pf.photo;pfDirty=true;q('pf_av').innerHTML=avaImg(pf,64);rm.remove();};
+  fileIn.onchange=()=>{const f=fileIn.files&&fileIn.files[0];if(!f)return;resizePhoto(f,d=>{pf.photo=d;pfDirty=true;q('pf_av').innerHTML=avaImg(pf,64);const rmb=q('pf_rm');if(!rmb){const btn=document.createElement('button');btn.className='btn sec';btn.id='pf_rm';btn.style.width='auto';btn.style.padding='8px 12px';btn.style.fontSize='14px';btn.textContent='Убрать фото';btn.onclick=()=>{pf.photo='';pfDirty=true;q('pf_av').innerHTML=avaImg(pf,64);btn.remove();};q('pf_av').parentElement.appendChild(btn);}});};
+  const rm=q('pf_rm');if(rm)rm.onclick=()=>{pf.photo='';pfDirty=true;q('pf_av').innerHTML=avaImg(pf,64);rm.remove();};/*P69*/
   const pb=q('pf_push');
   pb.onclick=async()=>{
     const nv=!(pf.pushOn===false);
@@ -2753,13 +2846,18 @@ function renderProfileTab(){
     const _fh=q('pf_hd')?q('pf_hd').value:'';
     if(_fe&&!/.+@.+\..+/.test(_fe)){e.textContent='Почта: проверьте адрес';return;}
     const _nm2=(_fl||nm)?((_fl?_fl+' ':'')+nm).trim():null;
-    const upd={fname:nm||null,lname:_fl||null,mname:_fm||null,city:_fc||null,mail:_fe||null,hired:_fh?_fh:null,birth:by?by:null,photo:pf.photo||null,pushOn:pf.pushOn===false?false:null};
+    const upd={fname:nm||null,lname:_fl||null,mname:_fm||null,city:_fc||null,mail:_fe||null,hired:_fh?_fh:null,birth:by?by:null,pushOn:pf.pushOn===false?false:null};
+    if(pf.photo!==undefined){
+      if(pf.photo){const v=Date.now();upd.avaVer=v;avaCache[ME.id]={d:pf.photo,v:v};gkSaveAva();try{db.ref('ava/'+ME.id).set({d:pf.photo,v:v}).catch(()=>{});}catch(e){}}
+      else{upd.avaVer=0;try{db.ref('ava/'+ME.id).remove().catch(()=>{});}catch(e){}}
+    }/*P67*/
     if(_nm2)upd.name=_nm2;
     if(pv)upd.phone=pv;/*P3*/
     const rl=q('pf_rl');if(rl&&rl.value)upd.role=rl.value;
     try{
       await db.ref('profiles/'+ME.id).update(upd);
-      ME=Object.assign({},ME,upd);
+      if(pf.photo!==undefined)ME.photo=pf.photo;
+      ME=Object.assign({},ME,upd);/*P68*/
       pfDirty=false;
       updHeader();
       renderProfileTab();
@@ -2806,6 +2904,7 @@ function resetTeam(){
   if(chatRef){chatRef.off();chatRef=null;}
   if(graphRef){graphRef.off();graphRef=null;}
   if(graphComRef){graphComRef.off();graphComRef=null;}
+  gkWeekRefs.forEach(r=>{try{r.off();}catch(e){}});gkWeekRefs=[];graphKeys={};gkLoaded={};/*P54*/
   graphData={};graphComments={};graphComKey='';chanMsgs={};unreadMap={};unreadTotal=0;
   try{if(navigator.clearAppBadge)navigator.clearAppBadge();}catch(e){}
   if(tasksRef){tasksRef.off();tasksRef=null;}
@@ -2826,6 +2925,7 @@ function logoutTeam(){
   if(profRef){profRef.off();profRef=null;}
   if(chanRef){chanRef.off();chanRef=null;}
   if(chatRef){chatRef.off();chatRef=null;}
+  gkWeekRefs.forEach(r=>{try{r.off();}catch(e){}});gkWeekRefs=[];graphKeys={};gkLoaded={};/*P55*/
   for(const k in lastRefs){try{lastRefs[k].off();}catch(e){}}
   lastRefs={};lastMsgs={};inChat=false;
   clearInterval(hb);clearInterval(tick);
