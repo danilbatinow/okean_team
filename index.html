@@ -722,11 +722,12 @@ async function upl(file,onpct){
   const j=await r.json().catch(()=>({}));
   if(!r.ok)throw new Error('реле '+r.status);
   if(j.error==='not_configured')throw new Error('Загрузка файлов не настроена: нужен бакет Object Storage и ключи в настройках функции');
-  if(!j.put||!j.put.url)throw new Error(j.error||'нет ссылки загрузки');
+  const pu=j.put||j;
+  if(!pu||!pu.url)throw new Error(j.error||'нет ссылки загрузки');
   await new Promise((res,rej)=>{
     const x=new XMLHttpRequest();
-    x.open('PUT',j.put.url);
-    if(j.put.headers)for(const k in j.put.headers)x.setRequestHeader(k,j.put.headers[k]);
+    x.open('PUT',pu.url);
+    if(pu.headers)for(const k in pu.headers)x.setRequestHeader(k,pu.headers[k]);/*P76*/
     x.upload.onprogress=e=>{if(e.lengthComputable&&onpct)onpct(Math.round(e.loaded/e.total*100));};
     x.onload=()=>{x.status<300?res():rej(new Error('хранилище '+x.status));};
     x.onerror=()=>rej(new Error('сеть'));
@@ -1438,7 +1439,7 @@ function renderGraph(){
 
 // ===== Меню, панель быстрого доступа, задачи =====
 const MATRIX_URL='https://danilbatinow.github.io/garden-matritsa/';
-const SECTIONS=[{id:'profiles',label:'Сотрудники',ico:'👥'},{id:'kb',label:'Знания',ico:'📚'},{id:'plans',label:'Планы',ico:'🗓️'},{id:'sg',label:'Тайный гость',ico:'🕵️'}/*P6*/,{id:'matrix',label:'Матрица',ico:'📊'},{id:'tasks',label:'Задачи',ico:'✅'}];
+const SECTIONS=[{id:'profiles',label:'Сотрудники',ico:'👥'},{id:'kb',label:'База знаний',ico:'📚'},{id:'plans',label:'Показатели',ico:'🗓️'},{id:'sg',label:'Тайный гость',ico:'🕵️'}/*P6*/,{id:'matrix',label:'Матрица',ico:'📊'},{id:'tasks',label:'Задачи',ico:'✅'}];/*P74*/
 const QSEC=SECTIONS.map(s=>s.id);const QMAXMID=5;
 let dragEndT=0,dragQ=null,tasks={},tasksRef=null,taskMsgRefs={},taskMsgs={},taskUnread={},taskUnreadTotal=0,taskOverdue=0,taskSchedTimer=null,curTask=null,inTask=false;
 function qOrder(){let o;try{o=JSON.parse(localStorage.getItem('gk_qorder'));}catch(e){}if(!Array.isArray(o))o=['chat','profiles','tasks','graph'];o=o.filter(id=>['chat','graph'].includes(id)||QSEC.includes(id));o=o.filter(function(id,qi){return o.indexOf(id)===qi;});while(o.length>QMAXMID){let qd=-1;for(let qj=o.length-1;qj>=0;qj--){if(!['chat','graph'].includes(o[qj])){qd=qj;break;}}if(qd<0)break;o.splice(qd,1);}return o.length?o:['chat','profiles','tasks','graph'];}
@@ -2112,6 +2113,10 @@ function renderPlans(){
   const res=d.res||{};
   const tot=d.total||{};/*P40*/
   const fmt=n=>(n==null||n==='')?'—':String(n);
+  const _pm=((plansData[planMonth]||{}).plan)||{};
+  const _pct=(tot.rev!=null&&_pm.month>0)?Math.round(tot.rev/_pm.month*100):null;
+  const _avg=(tot.rev!=null&&+tot.checks>0)?Math.round(tot.rev/tot.checks*10)/10:tot.avg;
+  const _norm=(tot.checks!=null&&+tot.checks>0)?Math.round(+tot.checks*0.02):tot.norm;/*P71*/
   q('main').innerHTML=`<div class="list">
    <div style="display:flex;align-items:center;gap:8px;margin:2px 0 10px">
      <button class="btn sec" id="pl_l" style="width:auto;padding:8px 14px">‹</button>
@@ -2129,11 +2134,11 @@ function renderPlans(){
    <div class="row" style="flex-direction:column;align-items:stretch;gap:6px;${adm?'cursor:pointer':''}" id="total_card">
      <b>Результаты</b>
      <div style="display:flex;gap:12px;flex-wrap:wrap">
-       <span class="ls">Выручка: <b style="color:var(--text)">${fmt(tot.rev)}</b></span>
-       <span class="ls">Средний: <b style="color:var(--text)">${fmt(tot.avg)}</b></span>
+       <span class="ls">Выручка: <b style="color:var(--text)">${fmt(tot.rev)}${_pct!=null?' ('+_pct+'%)':''}</b></span>
+       <span class="ls">Средний: <b style="color:var(--text)">${fmt(_avg)}</b></span>
        <span class="ls">Выручка кухни: <b style="color:var(--text)">${fmt(tot.krev)}</b></span>
        <span class="ls">Чеков: <b style="color:var(--text)">${fmt(tot.checks)}</b></span>
-       <span class="ls">Норма чеков: <b style="color:var(--text)">${fmt(tot.norm!=null?tot.norm:(tot.checks?Math.round(+tot.checks*0.02):null))}</b></span>
+       <span class="ls">Норма чеков: <b style="color:var(--text)">${fmt(_norm)}</b></span>/*P72*/
      </div>
    </div>
    <div style="overflow-x:auto"><table class="gtable" style="min-width:520px">/*P41*/
@@ -2168,29 +2173,25 @@ function renderPlans(){
   q('total_card').onclick=()=>{
     const ov=document.createElement('div');ov.className='overlay';ov.id='pttov';
     ov.innerHTML=`<div class="modal"><h1 style="font-size:16px">Результаты · ${monthName(planMonth)}</h1>
-      <label>Выручка</label><input id="pt_rev" inputmode="decimal" value="${h(tot.rev!=null?tot.rev:'')}">
-      <label>Средний чек</label><input id="pt_avg" inputmode="decimal" value="${h(tot.avg!=null?tot.avg:'')}">
-      <label>Выручка кухни</label><input id="pt_krev" inputmode="decimal" value="${h(tot.krev!=null?tot.krev:'')}">
+      <label>Выручка <span id="pt_pct" class="ls"></span></label><input id="pt_rev" inputmode="decimal" value="${h(tot.rev!=null?tot.rev:'')}">
       <label>Количество чеков</label><input id="pt_cks" inputmode="numeric" value="${h(tot.checks!=null?tot.checks:'')}">
-      <label>Норма чеков (2% от общего количества)</label><input id="pt_norm" inputmode="numeric" value="${h(tot.norm!=null?tot.norm:'')}">
+      <label>Выручка кухни</label><input id="pt_krev" inputmode="decimal" value="${h(tot.krev!=null?tot.krev:'')}">
       <div class="err" id="pt_e"></div>
       <button class="btn" id="pt_ok">Сохранить</button><button class="btn sec" id="pt_x">Отмена</button></div>`;
     document.body.appendChild(ov);
     ov.onclick=e=>{if(e.target===ov)ov.remove()};
     ov.querySelector('#pt_x').onclick=()=>ov.remove();
-    ov.querySelector('#pt_cks').addEventListener('input',()=>{const v=parseFloat(String(ov.querySelector('#pt_cks').value).replace(',','.'));if(!isNaN(v)&&v>0&&!ov.querySelector('#pt_norm').value)ov.querySelector('#pt_norm').value=String(Math.round(v*0.02));});
+    const _upPct=()=>{const _p=((plansData[planMonth]||{}).plan||{}).month;const r=parseFloat(String(ov.querySelector('#pt_rev').value).replace(',','.'));ov.querySelector('#pt_pct').textContent=(_p>0&&!isNaN(r))?'выполнение: '+Math.round(r/_p*100)+'%':'';};
+    ov.querySelector('#pt_rev').addEventListener('input',_upPct);_upPct();
     ov.querySelector('#pt_ok').onclick=async()=>{
       try{
         const pnum=v=>{const s=v.trim();return s===''?null:(isNaN(+s)?s:+s);};
-        const ck=pnum(ov.querySelector('#pt_cks').value);
-        let nm=pnum(ov.querySelector('#pt_norm').value);
-        if(nm==null&&typeof ck==='number')nm=Math.round(ck*0.02);
-        const val={rev:pnum(ov.querySelector('#pt_rev').value),avg:pnum(ov.querySelector('#pt_avg').value),krev:pnum(ov.querySelector('#pt_krev').value),checks:ck,norm:nm};
+        const val={rev:pnum(ov.querySelector('#pt_rev').value),checks:pnum(ov.querySelector('#pt_cks').value),krev:pnum(ov.querySelector('#pt_krev').value)};
         await db.ref('plans/'+planMonth+'/total').set(val);
         ov.remove();toast('Результаты сохранены');
       }catch(e){ov.querySelector('#pt_e').textContent='Ошибка: '+e.message;}
     };
-  };/*P42*/
+  };/*P42*//*P73*/
   q('main').querySelectorAll('td.gnamebtn[data-uid]').forEach(td=>td.onclick=()=>{
     const uid=td.dataset.uid;const r=res[uid]||{};
     const ov=document.createElement('div');ov.className='overlay';ov.id='predov';
@@ -2289,7 +2290,7 @@ function renderChatView(){
   q('txt').addEventListener('focus',()=>{document.body.classList.add('kb-open');});
   q('txt').addEventListener('blur',()=>{setTimeout(()=>{document.body.classList.remove('kb-open');},150);});
   const _sb=q('send');
-  _sb.addEventListener('pointerdown',()=>{if(_sendHoldT)clearTimeout(_sendHoldT);_sendHoldDone=false;_sendHoldT=setTimeout(()=>{_sendHoldDone=true;_sendHoldT=null;sendHoldMenu();},1000);/*P46*/},{passive:true});
+  _sb.addEventListener('pointerdown',()=>{if(_sendHoldT)clearTimeout(_sendHoldT);_sendHoldDone=false;_sendHoldT=setTimeout(()=>{_sendHoldDone=true;_sendHoldT=null;sendHoldMenu();},3000);/*P46*//*P75*/},{passive:true});
   _sb.addEventListener('pointerup',()=>{if(_sendHoldT){clearTimeout(_sendHoldT);_sendHoldT=null;}},{passive:true});
   _sb.addEventListener('pointercancel',()=>{if(_sendHoldT){clearTimeout(_sendHoldT);_sendHoldT=null;}},{passive:true});
   _sb.addEventListener('click',e=>{if(_sendHoldDone){e.preventDefault();e.stopPropagation();_sendHoldDone=false;}},true);/*P15*/
